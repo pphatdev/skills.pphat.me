@@ -6,6 +6,10 @@ import { CopyButton } from "../CopyCommand";
 import { SideRulers } from "../home/SideRulers";
 import Link from "next/link";
 import { SKILL_CATEGORIES, skillPath, type Skill, type SkillCategory } from "@/lib/skills";
+import { authorPath, avatarUrl } from "@/lib/authors";
+
+/** Skill name → its author's login and whether the credit is verified. */
+export type Owners = Record<string, { login: string; verified: boolean }>;
 
 type Pkg = "npm" | "pnpm" | "bun";
 type Filter = "all" | SkillCategory;
@@ -39,7 +43,7 @@ const Check = ({ on }: { on: boolean }) => (
  * (tick to select), and a sticky dark command builder that turns the selection and the
  * chosen target agents into one copyable install command.
  */
-export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agents: { id: string; name: string }[] }) {
+export default function SkillCatalog({ skills, agents, owners }: { skills: Skill[]; agents: { id: string; name: string }[]; owners: Owners }) {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
     const [picked, setPicked] = useState<string[]>([]);
@@ -56,8 +60,8 @@ export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agen
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return skills.filter(s => (filter === "all" || s.category === filter) && (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q)));
-    }, [skills, query, filter]);
+        return skills.filter(s => (filter === "all" || s.category === filter) && (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q) || (owners[s.name]?.login.toLowerCase() ?? "").includes(q.replace(/^@/, ""))));
+    }, [skills, query, filter, owners]);
 
     const toggle = (list: string[], set: (v: string[]) => void, id: string) => set(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
     // Keep the command in catalog order, not click order, so it reads predictably.
@@ -172,7 +176,21 @@ export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agen
                                             <span className="text-[13px] leading-relaxed text-muted-foreground line-clamp-3">{s.description}</span>
                                         </button>
                                         <div className="flex items-center gap-3 px-5 h-10 border-t border-dashed border-border font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                                            <span className="tabular-nums">
+                                            {owners[s.name] && (
+                                                <Link
+                                                    href={authorPath(owners[s.name].login)}
+                                                    className="group/owner flex items-center gap-2 min-w-0 normal-case tracking-normal text-[11px] hover:text-foreground transition-colors"
+                                                    aria-label={`Skills by @${owners[s.name].login}`}
+                                                    title={owners[s.name].verified ? "Verified author" : "Unverified: credited to the source repo's owner"}
+                                                >
+                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                    <img src={avatarUrl(owners[s.name].login, 40)} alt="" width={16} height={16} loading="lazy" className="w-4 h-4 shrink-0 border border-border grayscale group-hover/owner:grayscale-0 transition-[filter]" />
+                                                    <span className="truncate">@{owners[s.name].login}</span>
+                                                    {owners[s.name].verified && <span aria-label="verified" className="text-primary">✓</span>}
+                                                </Link>
+                                            )}
+                                            <span aria-hidden className="text-muted-foreground/40">·</span>
+                                            <span className="tabular-nums shrink-0">
                                                 {s.files.length} file{s.files.length === 1 ? "" : "s"}
                                             </span>
                                             <Link href={skillPath(s.name)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>

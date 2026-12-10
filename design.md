@@ -53,7 +53,15 @@ The site is this one page. The nav stays docked on the left rail the whole way d
 
 ## ✍️ 2b. Submit a skill (`/submit`, `src/lib/skill-draft.ts`, `SkillSubmit.tsx`)
 
-There's no backend (static export). The page builds a `SKILL.md` in the browser and hands it to GitHub's new-file page in `pphatdev/skills` (`/new/master?filename=.agents/skills/<name>/SKILL.md&value=…`). For anyone without write access, GitHub forks the repo and opens a pull request.
+There's no backend (static export). The page builds a `SKILL.md` in the browser and opens a prefilled **submission issue** in `pphatdev/skills`. The pipeline lives in that repo (issue forms in `.github/ISSUE_TEMPLATE/`, bot in `scripts/submissions/bot.mjs`, workflow `submissions.yml`):
+
+| Issue | Opened from | Prefill (`/issues/new?template=…`) |
+| --- | --- | --- |
+| `[New]: <name>` | the form | `1-new-skill.yml`, `name`, `skill` (the SKILL.md) |
+| `[Import]: owner/repo` | an unedited imported skill, a bulk row, or the bulk footer | `2-import-skills.yml`, `source`, `ref` (scanned branch), `skills` (folders, one per line) |
+| `[Verify]: <name>` | "your skill? claim it ↗" on a skill page | `3-verify-author.yml`, `skill` |
+
+Query keys are the forms' field ids: keep `skill-draft.ts` (`newIssueUrl`, `importIssueUrl`, `verifyIssueUrl`) in step with the YAML. After the issue opens: label `submission` → bot check (`validated` / `need-fix`) → maintainer `/approve`, `/needs-fix` or `/reject` → the bot commits the skill, records the author in `.agents/authors.json`, labels `published` and pings the site's deploy hook. The submit page lists those four steps under the button, with a link to open submissions.
 - **Form (left)**: bordered card with numbered fields `[01]`–`[09]`:
   - **name**: kebab-case, auto-lowercased; checked against the existing catalog names.
   - **title**: optional; defaults from the name.
@@ -67,7 +75,7 @@ There's no backend (static export). The page builds a `SKILL.md` in the browser 
 - **Preview (right, sticky)**: a dark code panel with line numbers, the file path and a copy button. Frontmatter is muted, headings bold, and the `Category:` line in emerald.
 - **Below the preview**:
   - a ✓ / ○ checklist;
-  - the primary emerald **open pull request ↗** button, disabled until the checklist passes;
+  - the primary emerald **submit for review ↗** button (`[New]`), or **submit import for review ↗** (`[Import]`) for an imported skill that hasn't been edited, disabled until the checklist passes;
   - **download** and **reset** buttons;
   - a "try it first" note.
 - **Output format**:
@@ -75,7 +83,7 @@ There's no backend (static export). The page builds a `SKILL.md` in the browser 
   - `# Title`;
   - `Category: <Group> - <Role>`, which the catalog parser reads;
   - `## Purpose`, `## Workflow` and `## Rules`.
-- **Behaviour**: past roughly 7.5k URL characters the PR link is disabled and the page asks you to download and add the file yourself. The draft is kept in `localStorage` and restored after hydration via `useSyncExternalStore` and a remount, with no setState in an effect.
+- **Behaviour**: past roughly 7.5k URL characters the [New] link is disabled and the page links the blank [New] form to paste the SKILL.md into (imports aren't affected: they send folder paths, not content). The draft is kept in `localStorage` and restored after hydration via `useSyncExternalStore` and a remount, with no setState in an effect.
 - **Import from your repo**: a `$ import` bar above the form accepts `owner/repo` or any GitHub link (`/tree/<branch>/<dir>` or `/blob/…/SKILL.md` narrows the scan to that folder). It runs in the browser and only talks to GitHub:
   1. `GET /repos/{o}/{r}` for the default branch.
   2. `GET …/git/trees/{branch}?recursive=1` to list every `SKILL.md`, skipping `node_modules` (up to 40).
@@ -84,18 +92,26 @@ There's no backend (static export). The page builds a `SKILL.md` in the browser 
   The list shows name, path, description and file count, each with a `use →` button. `fromSkillMd` maps frontmatter, the H1 and the `Category:` line to fields and keeps the rest **verbatim** in `body`. When `body` is set, the guided purpose / workflow / rules fields are swapped for a single body editor (with a `use guided fields instead` escape hatch).
 
   After an import:
-  - an `↳ imported owner/repo/path` strip sits on the form, and says how many extra files (scripts, templates) to add to the PR;
+  - an `↳ imported owner/repo/path` strip sits on the form. Unedited, it's submitted as `[Import]` and the bot copies the whole folder (scripts, templates) from the commit it checks; once edited (the rebuilt SKILL.md differs from the one at import), it's submitted as `[New]` with only the SKILL.md, and the strip says so;
   - an **"or install it from your repo today"** command appears: `npx pphat add skill owner/repo --skill <name>`.
 
   **Import all**: when a scan finds more than one skill, `import all →` swaps the list for a bulk view (`BulkImport`):
-  - **Checklist:** every skill with a checkbox and a status. `ready` (emerald) rows are ticked by default. `in catalog`, `bad name`, `no description` and `empty` rows are disabled, with the reasons in a tooltip. Each row has `edit` (loads it into the form) and `pr ↗` (its own new-file pull request).
-  - **Footer step 1, `download N skills (.zip)`:** fetches every file of the ticked skills from raw (files over 1 MB are skipped) and packs `<name>/…` folders. `src/lib/zip.ts` is a dependency-free stored ZIP writer with CRC-32 and UTF-8 names.
-  - **Footer step 2, `open upload page ↗`:** opens `github.com/pphatdev/skills/upload/master/.agents/skills`. Dropping the unzipped folders there yields a single pull request, through a fork if needed.
+  - **Checklist:** every skill with a checkbox and a status. `ready` (emerald) rows are ticked by default. `in catalog`, `bad name`, `no description` and `empty` rows are disabled, with the reasons in a tooltip. Each row has `edit` (loads it into the form) and `submit ↗` (an `[Import]` issue for that one folder).
+  - **Footer, `submit N skills for review ↗`:** one `[Import]` issue listing every ticked folder. The bot takes at most 20 per issue, so past that the button is disabled and the note asks for batches.
+  - **Footer, `download .zip`:** a backup. Fetches every file of the ticked skills from raw (files over 1 MB are skipped) and packs `<name>/…` folders. `src/lib/zip.ts` is a dependency-free stored ZIP writer with CRC-32 and UTF-8 names.
   - **`or install them all from your repo today`:** `npx pphat add skill owner/repo`.
 
   Errors are readable for a missing or private repo, the anonymous rate limit (60 an hour), and a repo with no SKILL.md. The CSP's `connect-src` allows `https://api.github.com` for this.
 - **Side column** (`SkillColumn` in `SkillMarquee.tsx`, wide screens with the docked rail only): one column of every skill in the left gutter, centred between the nav rail and the content, scrolling down (`marquee-y` keyframe on a doubled track). Names are set extra large as vertical display type (JetBrains Mono bold, `text-7xl`, uppercase, `vertical-rl` rotated to read bottom-up) at muted/35 in an 80px column: `/name` with an emerald slash, strung on one unbroken vertical hairline (a 24px segment before each name, 8px clear of the text), like the nav rail. It scrolls slowly, about 26s per name. It is sticky to the viewport, so it runs beside the whole form, and fades at top and bottom. It's purely decorative: `pointer-events-none`, `select-none`, plain text (no links), `aria-hidden`. Reduced motion stops it.
 - **Entry points**: `Submit` in the nav, `+ submit a skill →` under the catalog intro, and the sitemap.
+
+## 👤 2c. Authors (`/authors`, `/authors/[login]`, `src/lib/authors.ts`, `AuthorByline.tsx`)
+
+Read at build time from `.agents/authors.json` in `pphatdev/skills` (raw), which the submission bot writes: skill name → `{ author, verified, submittedBy, issue, type, source, … }`. Skills with no entry predate the bot and are credited to the repo owner (`pphatdev`, verified). Bad logins are dropped, and a missing or broken file just means everyone falls back to the owner.
+- **Catalog cards** show the owner at the left of the card footer: a 16px avatar (grayscale until hover), `@login` linking to the author page and an emerald `✓` when verified, then `· N files`. `page.tsx` passes an `owners` map (skill → login, verified) to `SkillCatalog`, and `$ find` also matches the login (`@login` works too).
+- **Byline** under each skill's description: GitHub avatar (grayscale until hover), `by @login` → author page, a `verified` (emerald) or `unverified` tag (an import credited to a repo owner who hasn't confirmed it), `from owner/repo ↗` pinned to the imported commit, `submitted by @x` when that's someone else, the `#issue ↗`, and on the right `your skill? claim it ↗` (a `[Verify]` issue). The page's JSON-LD `author` follows the credit.
+- **`/authors/[login]`** (lower-cased login): avatar with brackets, `@login` in the display face, skill and verified counts, `github ↗`, then the skill grid as on skill pages. **`/authors`** lists every author, most skills first. Both are in the sitemap. Avatars come from `avatars.githubusercontent.com`, already in the CSP's `img-src`.
+- The site has to rebuild to show new skills and credits; the bot POSTs `SITE_DEPLOY_HOOK` (a Cloudflare Pages deploy hook) after each publish.
 
 ## 🌐 3. Footer
 The registry footer, retargeted: the closing command is `npx pphat add skill pphatdev/skills` ("Add every skill with one command."), with "Read the docs" (registry skills docs) and GitHub (`pphatdev/skills`) buttons. The `site` column lists Catalog, Agents, Skills docs and Icon registry; the `source` column lists the npm package, Registry CLI, `pphatdev/skills` and this site's repo. The closing wordmark is the `ស./SKIllS` lockup (`BrandWordmark` in `src/components/BrandMark.tsx`), fitted to the footer's content box with container query units: the ស glyph as a dot matrix (the original traced glyph sampled on a 12-row grid, `GLYPH_GRID`), drawn at the display font's cap height, then `./SKIllS` set in the display font with the period in the accent. It is set in `text-muted` with the hook and period in `primary/25`.

@@ -6,7 +6,7 @@ import { SkillColumn } from "@/components/skills/SkillMarquee";
 import { SKILLS_REPO, getSkills } from "@/lib/skills";
 
 const OG_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "Agent Skills: SKILL.md playbooks for coding agents" };
-const description = `Write a SKILL.md for AI coding agents and submit it to ${SKILLS_REPO} as a pull request. A live preview checks the format the CLI and catalog expect.`;
+const description = `Write a SKILL.md for AI coding agents or import one from your repo, and submit it to ${SKILLS_REPO} for review. A live preview checks the format the CLI and catalog expect.`;
 
 export const metadata: Metadata = {
     title: "Submit a skill",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     twitter: { card: "summary_large_image", title: "Submit a skill · Agent Skills", description, images: [OG_IMAGE] },
 };
 
-/** Submit a skill: the form and live SKILL.md preview, handed to GitHub as a pull request. */
+/** Submit a skill: the form and live SKILL.md preview, submitted as an issue a bot validates and publishes. */
 export default async function SubmitPage() {
     const skills = await getSkills();
     const taken = skills.map(s => s.name);
@@ -38,7 +38,7 @@ export default async function SubmitPage() {
                         </nav>
                         <h1 className="text-4xl sm:text-5xl font-display font-normal uppercase leading-[1.05] text-foreground">Submit a skill</h1>
                         <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                            Write a playbook your agent can follow, check it in the live preview, then open a pull request to <code className="font-mono text-[0.9em] px-1 border border-border bg-muted/50">{SKILLS_REPO}</code>. Once it&apos;s merged, anyone can install it with{" "}
+                            Write a playbook your agent can follow, check it in the live preview, then submit it as an issue in <code className="font-mono text-[0.9em] px-1 border border-border bg-muted/50">{SKILLS_REPO}</code>. A bot checks it, a maintainer reviews it, and once it&apos;s approved the bot publishes it and anyone can install it with{" "}
                             <code className="font-mono text-[0.9em] px-1 border border-border bg-muted/50">pphat add skill</code>.
                         </p>
                     </div>

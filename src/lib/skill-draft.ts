@@ -1,4 +1,4 @@
-import { SKILL_CATEGORIES, SKILLS_BRANCH, SKILLS_REPO, parseFrontmatter, type SkillCategory } from "./skills";
+import { SKILL_CATEGORIES, SKILLS_REPO, parseFrontmatter, type SkillCategory } from "./skills";
 import type { ZipEntry } from "./zip";
 
 /**
@@ -112,19 +112,50 @@ export function toSkillMd(d: SkillDraft): string {
 /** Path of the new file in the skills repo. */
 export const skillFilePath = (name: string) => `.agents/skills/${name || "my-skill"}/SKILL.md`;
 
-/**
- * GitHub's "create new file" page with the SKILL.md filled in. People without write
- * access are walked through a fork and a pull request by GitHub itself.
+/* ---------- submission issues ----------
+ * Submitting opens one of the issue forms in pphatdev/skills, filled in from the page.
+ * A bot there validates the issue (label `validated` or `need-fix`), a maintainer reviews
+ * it with /approve, /needs-fix or /reject, and on approval the bot publishes the skill.
+ * Query keys are the forms' field ids (.github/ISSUE_TEMPLATE/*.yml in that repo).
  */
-export function githubNewFileUrl(d: SkillDraft): string {
-    const q = new URLSearchParams({
-        filename: skillFilePath(d.name),
-        value: toSkillMd(d),
-        message: `feat: add ${d.name || "my-skill"} skill`,
-        description: d.description.trim(),
-    });
-    return `https://github.com/${SKILLS_REPO}/new/${SKILLS_BRANCH}?${q.toString()}`;
+
+const ISSUE_NEW = `https://github.com/${SKILLS_REPO}/issues/new`;
+
+function issueUrl(template: string, fields: Record<string, string>): string {
+    return `${ISSUE_NEW}?${new URLSearchParams({ template, ...fields }).toString()}`;
 }
+
+/** [New]: the SKILL.md is pasted into the issue; the bot writes it to .agents/skills/<name>/. */
+export function newIssueUrl(d: SkillDraft): string {
+    const name = d.name || "my-skill";
+    return issueUrl("1-new-skill.yml", { title: `[New]: ${name}`, name, skill: toSkillMd(d) });
+}
+
+/** The [New] form with no SKILL.md, for a skill too long to pass in a link. */
+export function newIssueBlankUrl(name: string): string {
+    const n = name || "my-skill";
+    return issueUrl("1-new-skill.yml", { title: `[New]: ${n}`, name: n });
+}
+
+/**
+ * [Import]: the bot pins `ref` to a commit and copies each folder (every file in it).
+ * `dirs` are folders relative to the repo root; empty means every skill in the repo.
+ */
+export function importIssueUrl(owner: string, repo: string, ref: string, dirs: string[]): string {
+    const full = `${owner}/${repo}`;
+    return issueUrl("2-import-skills.yml", { title: `[Import]: ${full}`, source: full, ref, skills: dirs.filter(Boolean).join("\n") });
+}
+
+/** [Verify]: claim a published skill by pointing at a repo you own that holds it. */
+export function verifyIssueUrl(name: string): string {
+    return issueUrl("3-verify-author.yml", { title: `[Verify]: ${name}`, skill: name });
+}
+
+/** Most skills the bot imports from one issue. */
+export const IMPORT_MAX = 20;
+
+/** Open submissions in the skills repo. */
+export const SUBMISSIONS_URL = `https://github.com/${SKILLS_REPO}/issues?q=is%3Aissue+label%3Asubmission`;
 
 export const CATEGORY_OPTIONS = SKILL_CATEGORIES;
 
@@ -226,9 +257,6 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
 }
 
 /* ---------- bulk import ---------- */
-
-/** GitHub's upload page for the skills folder: drop whole skill folders in, get one pull request. */
-export const githubUploadUrl = () => `https://github.com/${SKILLS_REPO}/upload/${SKILLS_BRANCH}/.agents/skills`;
 
 export type BulkRow = { found: FoundSkill; draft: SkillDraft; issues: Issue[] };
 

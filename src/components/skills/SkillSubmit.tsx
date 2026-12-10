@@ -13,8 +13,11 @@ import {
     bulkFiles,
     bulkRows,
     fromSkillMd,
-    githubNewFileUrl,
-    githubUploadUrl,
+    IMPORT_MAX,
+    SUBMISSIONS_URL,
+    importIssueUrl,
+    newIssueBlankUrl,
+    newIssueUrl,
     parseRepoInput,
     scanRepo,
     skillFilePath,
@@ -28,6 +31,14 @@ import {
 } from "@/lib/skill-draft";
 
 const STORAGE_KEY = "skills.pphat.me:draft";
+
+/** What happens after the issue is opened (the bot and labels in pphatdev/skills). */
+const REVIEW_STEPS: [string, string][] = [
+    ["submission", "You open the issue; it's labelled submission."],
+    ["bot check", "A bot validates the skill and labels it validated or need-fix. Edit the issue to re-run it."],
+    ["review", "A maintainer reads it: approved, need-fix or rejected."],
+    ["published", "On approval the bot commits the skill, credits you as author and the site rebuilds."],
+];
 
 const LABEL = "flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-widest text-muted-foreground";
 const INPUT =
@@ -51,7 +62,18 @@ function Field({ n, label, hint, error, aside, children }: { n: number; label: s
 }
 
 /** Where an imported skill came from. */
-type Source = { repo: string; branch: string; path: string; files: number; name: string };
+type Source = {
+    owner: string;
+    repo: string;
+    branch: string;
+    /** Path of the SKILL.md, and its folder ("" at the repo root). */
+    path: string;
+    dir: string;
+    files: number;
+    name: string;
+    /** The SKILL.md as the form rebuilt it on import, to tell whether it has been edited. */
+    original: string;
+};
 
 type ScanState = { status: "idle" } | { status: "loading" } | { status: "error"; error: string } | { status: "done"; scan: ScanResult };
 
@@ -65,9 +87,9 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 /**
- * Import all: every scanned skill as a checklist with its status, a pull-request link per
- * skill, and one zip of the ticked skill folders to drop on GitHub's upload page, which
- * opens a single pull request for all of them.
+ * Import all: every scanned skill as a checklist with its status, a submit link per skill,
+ * and one [Import] issue for every ticked folder. The bot in pphatdev/skills copies the
+ * folders (every file) once a maintainer approves. A zip of them is there as a backup.
  */
 function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken: string[]; onEdit: (f: FoundSkill) => void; onClose: () => void }) {
     const rows = useMemo(() => bulkRows(scan, taken), [scan, taken]);
@@ -86,6 +108,9 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
         });
     const toggleAll = () => setPicked(allOn ? new Set() : new Set(ready.map(r => r.found.path)));
     const repo = `${scan.ref.owner}/${scan.ref.repo}`;
+    const issueFor = (dirs: string[]) => importIssueUrl(scan.ref.owner, scan.ref.repo, scan.ref.branch, dirs);
+    const tooMany = chosen.length > IMPORT_MAX;
+    const canSubmit = chosen.length > 0 && !tooMany;
     const installAll = `npx pphat add skill ${repo}`;
     const fileCount = chosen.reduce((n, r) => n + r.found.files, 0);
 
@@ -124,8 +149,8 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
 
             <ul className="max-h-80 overflow-auto divide-y divide-border">
                 {rows.map(r => {
-                    const url = githubNewFileUrl(r.draft);
-                    const canPr = !r.issues.length && url.length <= URL_MAX;
+                    const canPr = !r.issues.length;
+                    const url = issueFor([r.found.dir || "/"]);
                     return (
                         <li key={r.found.path} className="flex items-center gap-3 px-4 py-2.5 text-xs">
                             <input type="checkbox" checked={picked.has(r.found.path)} onChange={() => toggle(r.found.path)} disabled={!!r.issues.length} aria-label={`Include ${r.draft.name}`} className="accent-primary shrink-0" />
@@ -145,7 +170,7 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
                                 aria-disabled={!canPr}
                                 className={`shrink-0 h-7 px-2 flex items-center border border-border text-[10px] uppercase tracking-widest ${canPr ? "text-foreground hover:bg-foreground hover:text-background cursor-pointer" : "text-muted-foreground/40 cursor-not-allowed"}`}
                             >
-                                pr ↗
+                                submit ↗
                             </a>
                         </li>
                     );
@@ -154,21 +179,38 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
 
             <div className="flex flex-col gap-3 p-4 border-t border-border">
                 <div className="flex flex-wrap items-stretch gap-2">
+                    <a
+                        href={canSubmit ? issueFor(chosen.map(r => r.found.dir || "/")) : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-disabled={!canSubmit}
+                        className={`flex-2 min-w-56 h-10 px-4 flex items-center justify-center text-[11px] uppercase tracking-widest font-bold transition-colors ${
+                            canSubmit ? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer" : "bg-muted text-muted-foreground cursor-not-allowed"
+                        }`}
+                    >
+                        submit {chosen.length} skill{chosen.length === 1 ? "" : "s"} for review ↗
+                    </a>
                     <button
                         type="button"
                         onClick={download}
                         disabled={!chosen.length || zip.status === "busy"}
-                        className="flex-1 min-w-48 h-10 px-4 bg-primary text-primary-foreground text-[11px] uppercase tracking-widest font-bold disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed cursor-pointer"
+                        className="flex-1 min-w-40 h-10 px-4 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
-                        {zip.status === "busy" ? `packing ${zip.done}/${zip.total}…` : `1 · download ${chosen.length} skill${chosen.length === 1 ? "" : "s"} (.zip)`}
+                        {zip.status === "busy" ? `packing ${zip.done}/${zip.total}…` : "download .zip"}
                     </button>
-                    <a href={githubUploadUrl()} target="_blank" rel="noopener noreferrer" className="flex-1 min-w-48 h-10 px-4 flex items-center justify-center border border-border text-[11px] uppercase tracking-widest text-foreground hover:bg-foreground hover:text-background transition-colors">
-                        2 · open upload page ↗
-                    </a>
                 </div>
                 {zip.status === "error" && <p className="text-[11px] text-red-400">{zip.error}</p>}
                 <p className="text-xs text-muted-foreground leading-relaxed font-sans">
-                    Unzip, then drag the skill folders onto GitHub&apos;s upload page for <code className="font-mono">{SKILLS_REPO}/.agents/skills</code>. GitHub puts them in one pull request (forking the repo first if you can&apos;t write to it). Or send them one at a time with <span className="font-mono">pr ↗</span>.
+                    {tooMany ? (
+                        <>
+                            One issue imports at most {IMPORT_MAX} skills. Untick {chosen.length - IMPORT_MAX}, or send them in batches.
+                        </>
+                    ) : (
+                        <>
+                            Opens an <code className="font-mono">[Import]: {repo}</code> issue in <code className="font-mono">{SKILLS_REPO}</code> listing the ticked folders. A bot checks every skill and labels the issue{" "}
+                            <code className="font-mono">validated</code> or <code className="font-mono">need-fix</code>; once a maintainer approves, it copies the folders, every file included, from the commit it checked.
+                        </>
+                    )}
                 </p>
                 <div className="flex flex-col gap-2 pt-3 border-t border-dashed border-border">
                     <span className={LABEL}>or install them all from your repo today</span>
@@ -289,10 +331,10 @@ function ImportPanel({ taken, onImport }: { taken: string[]; onImport: (f: Found
 
 /**
  * Submit a skill: import one from your repo or write it in the form, preview the
- * SKILL.md live, and hand it to GitHub's new-file page in pphatdev/skills, which forks
- * the repo and opens a pull request for anyone without write access. Static-export
- * friendly: nothing is sent anywhere until the user confirms on GitHub. The draft is
- * kept in localStorage so a reload doesn't lose it.
+ * SKILL.md live, and open a prefilled submission issue in pphatdev/skills ([New] or
+ * [Import]). A bot there validates it, a maintainer reviews it and the bot publishes it.
+ * Static-export friendly: nothing is sent anywhere until the user confirms on GitHub.
+ * The draft is kept in localStorage so a reload doesn't lose it.
  */
 export default function SkillSubmit({ taken }: { taken: string[] }) {
     // The static HTML has the empty form; once hydrated, remount with the saved draft.
@@ -333,11 +375,14 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const issues = useMemo(() => validate(d, taken), [d, taken]);
     const err = (f: keyof SkillDraft) => (touched || f === "name" ? issues.find(i => i.field === f)?.message : undefined);
     const nameError = d.name ? err("name") : undefined;
-    const url = useMemo(() => githubNewFileUrl(d), [d]);
-    const tooLong = url.length > URL_MAX;
+    // An imported skill nobody changed goes in as [Import] (the whole folder, from the
+    // commit the bot checks); anything written or edited here goes in as [New].
+    const asImport = !!source && md === source.original;
+    const url = useMemo(() => (source && md === source.original ? importIssueUrl(source.owner, source.repo, source.branch, [source.dir || "/"]) : newIssueUrl(d)), [d, md, source]);
+    const tooLong = !asImport && url.length > URL_MAX;
     const ready = issues.length === 0;
     const lines = md.split("\n").length;
-    const installFromRepo = source ? `npx pphat add skill ${source.repo} --skill ${source.name}` : "";
+    const installFromRepo = source ? `npx pphat add skill ${source.owner}/${source.repo} --skill ${source.name}` : "";
 
     const download = () => {
         const blob = new Blob([md], { type: "text/markdown" });
@@ -353,9 +398,10 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
         setSource(null);
     };
     const importSkill = (f: FoundSkill, scan: ScanResult) => {
-        setD(fromSkillMd(f.md, f.folder));
+        const draft = fromSkillMd(f.md, f.folder);
+        setD(draft);
         setTouched(true);
-        setSource({ repo: `${scan.ref.owner}/${scan.ref.repo}`, branch: scan.ref.branch, path: f.path, files: f.files, name: f.name });
+        setSource({ owner: scan.ref.owner, repo: scan.ref.repo, branch: scan.ref.branch, path: f.path, dir: f.dir, files: f.files, name: f.name, original: toSkillMd(draft) });
         document.getElementById("skill-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
     const submit = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -378,13 +424,9 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                         <div className="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3 border-b border-dashed border-border bg-primary/5 font-mono text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span className="text-primary">↳ imported</span>
                             <span className="text-foreground break-all">
-                                {source.repo}/{source.path}
+                                {source.owner}/{source.repo}/{source.path}
                             </span>
-                            {source.files > 1 && (
-                                <span>
-                                    · {source.files - 1} more file{source.files > 2 ? "s" : ""} to add in the PR
-                                </span>
-                            )}
+                            {source.files > 1 && <span>· {asImport ? `${source.files} files, all imported` : `edited: only SKILL.md is sent`}</span>}
                         </div>
                     )}
 
@@ -596,7 +638,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                                 ready && !tooLong ? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer" : "bg-muted text-muted-foreground cursor-not-allowed"
                             }`}
                         >
-                            open pull request ↗
+                            {asImport ? "submit import for review ↗" : "submit for review ↗"}
                         </a>
                         <button type="button" onClick={download} className={GHOST_BTN}>
                             download
@@ -609,14 +651,37 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                     <p className="text-xs text-muted-foreground leading-relaxed">
                         {tooLong ? (
                             <>
-                                This skill is too long to pass to GitHub in a link. Download the SKILL.md (or copy it) and add it at <code className="font-mono">{skillFilePath(d.name)}</code> in a pull request to <code className="font-mono">{SKILLS_REPO}</code>.
+                                This skill is too long to pass to GitHub in a link. Copy the SKILL.md, then{" "}
+                                <a href={newIssueBlankUrl(d.name)} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4">
+                                    open the [New] form ↗
+                                </a>{" "}
+                                and paste it in.
+                            </>
+                        ) : asImport ? (
+                            <>
+                                Opens an <code className="font-mono">[Import]: {source!.owner}/{source!.repo}</code> issue in <code className="font-mono">{SKILLS_REPO}</code> for this folder. The bot copies every file in it from the commit it checked.
                             </>
                         ) : (
                             <>
-                                Opens GitHub with the file filled in at <code className="font-mono">{skillFilePath(d.name)}</code>. If you can&apos;t write to <code className="font-mono">{SKILLS_REPO}</code>, GitHub forks it for you and opens a pull request. Your draft stays in this browser until you reset it.
+                                Opens a <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue in <code className="font-mono">{SKILLS_REPO}</code> with the SKILL.md filled in. Your draft stays in this browser until you reset it.
                             </>
                         )}
                     </p>
+
+                    <ol className="flex flex-col font-mono text-[11px] border border-border divide-y divide-border">
+                        {REVIEW_STEPS.map(([label, text], i) => (
+                            <li key={label} className="grid grid-cols-[2rem_6.5rem_1fr] items-baseline gap-2 px-3 py-2">
+                                <span className="tabular-nums text-muted-foreground/50">{String(i + 1).padStart(2, "0")}</span>
+                                <span className="uppercase tracking-widest text-[10px] text-foreground">{label}</span>
+                                <span className="text-muted-foreground leading-relaxed">{text}</span>
+                            </li>
+                        ))}
+                        <li className="px-3 py-2">
+                            <a href={SUBMISSIONS_URL} target="_blank" rel="noopener noreferrer" className="uppercase tracking-widest text-[10px] text-muted-foreground hover:text-foreground">
+                                see open submissions ↗
+                            </a>
+                        </li>
+                    </ol>
 
                     {source && (
                         <div className="border-t border-dashed border-border pt-4 flex flex-col gap-2">
