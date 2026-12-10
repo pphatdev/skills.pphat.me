@@ -1,0 +1,331 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/**
+ * Hero backdrop — "blueprint HUD".
+ *
+ *  - Blueprint grid: faint major lines every MAJOR cells with "+" marks at
+ *    their crossings (no in-between dots).
+ *  - Pointer: marks near the cursor brighten (they don't move); dashed
+ *    crosshair lines + a coordinate readout follow it.
+ *  - Signals: short light streaks travel along major grid lines.
+ *  - Activity: random cells on major lines flash and fade.
+ *  - Rulers: tick marks with numbers down both side edges and along the top.
+ *
+ * Runs at ~30fps only while on screen and the tab is visible; fully static
+ * under prefers-reduced-motion.
+ */
+
+const GAP = 24;          // grid cell (px)
+const MAJOR = 4;         // major line every N cells
+const RADIUS = 150;      // pointer influence radius (px)
+const ARM = 3.5;         // half-length of a "+" mark (px)
+// Opacities, tuned for the neutral (grey) palette on the dark hero.
+const LINE_A = 0.1;      // major grid lines (uses --border)
+const BASE_A = 0.14;     // resting "+" marks (cursor highlights reach full)
+const CELL_FILL_A = 0.03;
+const CELL_STROKE_A = 0.1;
+const SIGNAL_A = 0.25;   // streak head opacity
+const RULER_A = 0.3;
+const EASE = 0.16;       // follow speed (0..1)
+const MAX_SIGNALS = 7;
+const MAX_CELLS = 8;
+const FRAME_MS = 1000 / 30;
+
+type Mark = { x: number; y: number; s: number };
+type Signal = { horizontal: boolean; line: number; pos: number; dir: 1 | -1; speed: number; len: number };
+type Cell = { x: number; y: number; born: number; life: number };
+
+export function TechField({ className = "" }: { className?: string }) {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        let marks: Mark[] = [];
+        let signals: Signal[] = [];
+        let cells: Cell[] = [];
+        let width = 0;
+        let height = 0;
+        let offX = 0;
+        let offY = 0;
+        let color = "212 10% 66%";
+        let lineColor = "212 14% 18%";
+        let mono = "ui-monospace, monospace";
+        let raf = 0;
+        let last = 0;
+        let lastCell = 0;
+        let visible = true;
+        const pointer = { x: -9999, y: -9999, inside: false };
+
+        const readTheme = () => {
+            // read from the canvas itself so a scoped theme (e.g. a `.dark` hero) applies
+            const cs = getComputedStyle(canvas);
+            color = cs.getPropertyValue("--muted-foreground").trim() || color;
+            lineColor = cs.getPropertyValue("--border").trim() || lineColor;
+            const font = cs.getPropertyValue("--font-mono").trim();
+            mono = font ? `${font}, ui-monospace, monospace` : mono;
+        };
+
+        const build = () => {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = rect.width;
+            height = rect.height;
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // centre the major grid so the composition is symmetric
+            const majorPx = GAP * MAJOR;
+            offX = ((width / 2) % majorPx);
+            offY = ((height / 2) % majorPx);
+            marks = [];
+            for (let j = 0, y = offY - majorPx; y <= height + GAP; j++, y += GAP) {
+                for (let i = 0, x = offX - majorPx; x <= width + GAP; i++, x += GAP) {
+                    // only the major crossings get a mark — no in-between dots
+                    if (i % MAJOR === 0 && j % MAJOR === 0) marks.push({ x, y, s: 0 });
+                }
+            }
+            signals = [];
+            cells = [];
+        };
+
+        const majorLines = (horizontal: boolean) => {
+            const majorPx = GAP * MAJOR;
+            const start = horizontal ? offY : offX;
+            const extent = horizontal ? height : width;
+            const lines: number[] = [];
+            for (let v = start; v <= extent; v += majorPx) lines.push(v);
+            return lines;
+        };
+
+        const spawnSignal = (): Signal => {
+            const horizontal = Math.random() < 0.6;
+            const lines = majorLines(horizontal);
+            const line = lines[Math.floor(Math.random() * lines.length)] ?? 0;
+            const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+            const extent = horizontal ? width : height;
+            const len = 50 + Math.random() * 90;
+            return { horizontal, line, dir, len, speed: 90 + Math.random() * 140, pos: dir === 1 ? -len : extent + len };
+        };
+
+        const spawnCell = (now: number): Cell => {
+            // pick a cell touching a major line so activity sits on the "traces"
+            const majorPx = GAP * MAJOR;
+            const cols = Math.ceil(width / majorPx);
+            const rows = Math.ceil(height / majorPx);
+            const cx = offX + Math.floor(Math.random() * cols) * majorPx + Math.floor(Math.random() * MAJOR) * GAP;
+            const cy = offY + Math.floor(Math.random() * rows) * majorPx;
+            return { x: cx, y: Math.random() < 0.5 ? cy : cy - GAP, born: now, life: 900 + Math.random() * 900 };
+        };
+
+        const draw = (now: number, dt: number) => {
+            ctx.clearRect(0, 0, width, height);
+            const majorPx = GAP * MAJOR;
+
+            // 1. major grid lines
+            ctx.strokeStyle = `hsl(${lineColor} / ${LINE_A})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = offX; x <= width; x += majorPx) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, height); }
+            for (let y = offY; y <= height; y += majorPx) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(width, Math.round(y) + 0.5); }
+            ctx.stroke();
+
+            // 2. activity cells
+            for (const c of cells) {
+                const t = (now - c.born) / c.life;
+                const a = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+                ctx.fillStyle = `hsl(${color} / ${(CELL_FILL_A * Math.max(0, a)).toFixed(3)})`;
+                ctx.fillRect(c.x + 1, c.y + 1, GAP - 1, GAP - 1);
+                ctx.strokeStyle = `hsl(${color} / ${(CELL_STROKE_A * Math.max(0, a)).toFixed(3)})`;
+                ctx.strokeRect(c.x + 1.5, c.y + 1.5, GAP - 2, GAP - 2);
+            }
+
+            // 3. signals travelling along major lines
+            for (const s of signals) {
+                const head = s.pos;
+                const tail = s.pos - s.dir * s.len;
+                const [x0, y0, x1, y1] = s.horizontal
+                    ? [tail, s.line + 0.5, head, s.line + 0.5]
+                    : [s.line + 0.5, tail, s.line + 0.5, head];
+                const g = ctx.createLinearGradient(x0, y0, x1, y1);
+                g.addColorStop(0, `hsl(${color} / 0)`);
+                g.addColorStop(1, `hsl(${color} / ${SIGNAL_A})`);
+                ctx.strokeStyle = g;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(x0, y0);
+                ctx.lineTo(x1, y1);
+                ctx.stroke();
+                ctx.fillStyle = `hsl(${color} / ${Math.min(1, SIGNAL_A + 0.2)})`;
+                ctx.fillRect((s.horizontal ? head : s.line) - 1, (s.horizontal ? s.line : head) - 0.5, 2.5, 2.5);
+            }
+
+            // 4. "+" marks at major crossings; they brighten near the pointer (no movement)
+            ctx.lineWidth = 1;
+            for (const m of marks) {
+                let ts = 0;
+                if (pointer.inside && !reduced) {
+                    const dist = Math.hypot(m.x - pointer.x, m.y - pointer.y);
+                    if (dist < RADIUS) {
+                        const f = 1 - dist / RADIUS;
+                        ts = f * f * (3 - 2 * f); // smoothstep
+                    }
+                }
+                m.s += (ts - m.s) * EASE;
+
+                const a = BASE_A + (1 - BASE_A) * m.s;
+                ctx.strokeStyle = `hsl(${color} / ${a.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.moveTo(m.x - ARM, m.y + 0.5); ctx.lineTo(m.x + ARM, m.y + 0.5);
+                ctx.moveTo(m.x + 0.5, m.y - ARM); ctx.lineTo(m.x + 0.5, m.y + ARM);
+                ctx.stroke();
+            }
+
+            // 5. rulers on both side edges
+            ctx.fillStyle = `hsl(${color} / ${RULER_A})`;
+            ctx.font = `9px ${mono}`;
+            ctx.textBaseline = "middle";
+            for (let y = offY % GAP; y <= height; y += GAP) {
+                const isMajor = Math.abs(((y - offY) / GAP) % MAJOR) < 0.01;
+                const len = isMajor ? 10 : 5;
+                ctx.fillRect(0, Math.round(y), len, 1);
+                ctx.fillRect(width - len, Math.round(y), len, 1);
+                if (isMajor && y > 20 && y < height - 20) {
+                    const label = String(Math.round(y)).padStart(4, "0");
+                    ctx.textAlign = "left";
+                    ctx.fillText(label, 14, y);
+                    ctx.textAlign = "right";
+                    ctx.fillText(label, width - 14, y);
+                }
+            }
+
+            // 5b. ruler along the top edge (same ticks/labels as the sides, measuring x)
+            ctx.textBaseline = "top";
+            ctx.textAlign = "center";
+            for (let x = offX % GAP; x <= width; x += GAP) {
+                const isMajor = Math.abs(((x - offX) / GAP) % MAJOR) < 0.01;
+                const len = isMajor ? 10 : 5;
+                ctx.fillRect(Math.round(x), 0, 1, len);
+                if (isMajor && x > 48 && x < width - 48) {
+                    ctx.fillText(String(Math.round(x)).padStart(4, "0"), x, 14);
+                }
+            }
+            ctx.textBaseline = "middle";
+
+            // 6. cursor HUD: dashed crosshair + coordinate readout
+            if (pointer.inside && !reduced && pointer.x >= 0 && pointer.y >= 0 && pointer.x <= width && pointer.y <= height) {
+                ctx.save();
+                ctx.strokeStyle = `hsl(${color} / 0.22)`;
+                ctx.setLineDash([3, 5]);
+                ctx.beginPath();
+                ctx.moveTo(0, Math.round(pointer.y) + 0.5); ctx.lineTo(width, Math.round(pointer.y) + 0.5);
+                ctx.moveTo(Math.round(pointer.x) + 0.5, 0); ctx.lineTo(Math.round(pointer.x) + 0.5, height);
+                ctx.stroke();
+                ctx.restore();
+
+                const label = `X ${String(Math.round(pointer.x)).padStart(4, "0")} · Y ${String(Math.round(pointer.y)).padStart(4, "0")}`;
+                ctx.font = `10px ${mono}`;
+                const w = ctx.measureText(label).width + 12;
+                const lx = Math.min(pointer.x + 14, width - w - 4);
+                const ly = Math.max(pointer.y - 26, 4);
+                ctx.fillStyle = `hsl(${color} / 0.12)`;
+                ctx.fillRect(lx, ly, w, 18);
+                ctx.strokeStyle = `hsl(${color} / 0.5)`;
+                ctx.strokeRect(lx + 0.5, ly + 0.5, w - 1, 17);
+                ctx.fillStyle = `hsl(${color} / 0.95)`;
+                ctx.textAlign = "left";
+                ctx.textBaseline = "middle";
+                ctx.fillText(label, lx + 6, ly + 9.5);
+            }
+
+            if (reduced) return;
+
+            // advance animated state
+            for (const s of signals) s.pos += s.dir * s.speed * (dt / 1000);
+            signals = signals.filter((s) => {
+                const extent = s.horizontal ? width : height;
+                return s.dir === 1 ? s.pos - s.len < extent : s.pos + s.len > 0;
+            });
+            while (signals.length < MAX_SIGNALS && Math.random() < 0.08) signals.push(spawnSignal());
+
+            cells = cells.filter((c) => now - c.born < c.life);
+            if (cells.length < MAX_CELLS && now - lastCell > 260) {
+                cells.push(spawnCell(now));
+                lastCell = now;
+            }
+        };
+
+        const loop = (now: number) => {
+            raf = requestAnimationFrame(loop);
+            const dt = now - last;
+            if (dt < FRAME_MS) return;
+            last = now;
+            draw(now, Math.min(dt, 100));
+        };
+
+        const start = () => {
+            if (reduced || raf || !visible || document.hidden) return;
+            last = performance.now();
+            raf = requestAnimationFrame(loop);
+        };
+        const stop = () => {
+            cancelAnimationFrame(raf);
+            raf = 0;
+        };
+
+        const onMove = (e: PointerEvent) => {
+            const rect = canvas.getBoundingClientRect();
+            pointer.x = e.clientX - rect.left;
+            pointer.y = e.clientY - rect.top;
+            pointer.inside = pointer.x >= -RADIUS && pointer.y >= -RADIUS && pointer.x <= rect.width + RADIUS && pointer.y <= rect.height + RADIUS;
+        };
+        const onLeave = () => { pointer.inside = false; };
+        const onVisibility = () => (document.hidden ? stop() : start());
+
+        readTheme();
+        build();
+        draw(performance.now(), 0);
+        start();
+
+        const mo = new MutationObserver(() => {
+            readTheme();
+            if (reduced) draw(performance.now(), 0);
+        });
+        mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+        const ro = new ResizeObserver(() => {
+            build();
+            draw(performance.now(), 0);
+        });
+        ro.observe(canvas);
+
+        const io = new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            if (visible) start(); else stop();
+        });
+        io.observe(canvas);
+
+        window.addEventListener("pointermove", onMove, { passive: true });
+        document.documentElement.addEventListener("pointerleave", onLeave);
+        document.addEventListener("visibilitychange", onVisibility);
+
+        return () => {
+            stop();
+            mo.disconnect();
+            ro.disconnect();
+            io.disconnect();
+            window.removeEventListener("pointermove", onMove);
+            document.documentElement.removeEventListener("pointerleave", onLeave);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, []);
+
+    return <canvas ref={canvasRef} aria-hidden className={`block w-full h-full ${className}`} />;
+}

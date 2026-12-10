@@ -1,0 +1,228 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Home: vertical nav rail on the left + full-screen hero, only where the rail fits beside the 72rem content */
+@custom-variant dock (@media (min-width: 82rem) and (min-height: 42.5rem));
+
+:root {
+    color-scheme: light;
+
+    /* Surfaces — near-white with a faint mint tint so the emerald brand feels native */
+    --background: 150 20% 99%;
+    --foreground: 200 20% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 200 20% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 200 20% 10%;
+
+    /* Brand — emerald 700: 5:1 on white, readable as text and fills */
+    --primary: 162 88% 26%;
+    --primary-foreground: 0 0% 100%;
+    --accent: 156 55% 94%;
+    --accent-foreground: 163 85% 20%;
+    --ring: 162 80% 32%;
+
+    /* Neutrals */
+    --muted: 160 14% 95%;
+    --muted-foreground: 200 8% 38%;
+    --border: 160 12% 88%;
+
+    /* Status */
+    --destructive: 0 72% 48%;
+    --warning: 35 92% 38%;
+    --success: 152 70% 32%;
+
+    /* Code / terminal surfaces — dark in both themes */
+    --code: 212 24% 7%;
+    --code-header: 212 18% 11%;
+    --code-border: 212 14% 18%;
+    --code-foreground: 210 22% 84%;
+    --code-muted: 212 10% 58%;
+
+    /* Gradient / Glowing Colors */
+    --color-1: 0 100% 63%;
+    --color-2: 270 100% 63%;
+    --color-3: 210 100% 63%;
+    --color-4: 195 100% 63%;
+    --color-5: 90 100% 63%;
+}
+
+.dark {
+    color-scheme: dark;
+
+    /* Surfaces — cool slate so cards, code blocks and page share one family */
+    --background: 212 22% 6%;
+    --foreground: 210 20% 96%;
+    --card: 212 20% 9%;
+    --card-foreground: 210 20% 96%;
+    --popover: 212 20% 9%;
+    --popover-foreground: 210 20% 96%;
+
+    /* Brand — emerald 400, matches the text-emerald-400 accents */
+    --primary: 158 64% 52%;
+    --primary-foreground: 212 30% 6%;
+    --accent: 160 40% 13%;
+    --accent-foreground: 156 70% 72%;
+    --ring: 158 64% 52%;
+
+    /* Neutrals — muted sits above the background, not below it */
+    --muted: 212 16% 13%;
+    --muted-foreground: 212 10% 66%;
+    --border: 212 14% 18%;
+
+    /* Status */
+    --destructive: 0 84% 64%;
+    --warning: 38 92% 56%;
+    --success: 152 60% 50%;
+}
+
+@theme inline {
+    --color-background: hsl(var(--background));
+    --color-foreground: hsl(var(--foreground));
+    --color-card: hsl(var(--card));
+    --color-card-foreground: hsl(var(--card-foreground));
+    --color-popover: hsl(var(--popover));
+    --color-popover-foreground: hsl(var(--popover-foreground));
+    --color-primary: hsl(var(--primary));
+    --color-primary-foreground: hsl(var(--primary-foreground));
+    --color-accent: hsl(var(--accent));
+    --color-accent-foreground: hsl(var(--accent-foreground));
+    --color-ring: hsl(var(--ring));
+    --color-muted: hsl(var(--muted));
+    --color-muted-foreground: hsl(var(--muted-foreground));
+    --color-border: hsl(var(--border));
+    --color-destructive: hsl(var(--destructive));
+    --color-warning: hsl(var(--warning));
+    --color-success: hsl(var(--success));
+    --color-code: hsl(var(--code));
+    --color-code-header: hsl(var(--code-header));
+    --color-code-border: hsl(var(--code-border));
+    --color-code-foreground: hsl(var(--code-foreground));
+    --color-code-muted: hsl(var(--code-muted));
+
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+
+    --animate-pulse-slow: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    --animate-ripple: ripple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+    --animate-fade-up: fade-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    --animate-blink: blink 1s step-end infinite;
+    --animate-flow-y: flow-y 1.1s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+/* Hero backdrop: tech glyphs bob and tilt (per-glyph --tilt) */
+@keyframes glyph-drift {
+    0%, 100% { translate: 0 0; rotate: 0deg; }
+    50% { translate: 0 -10px; rotate: var(--tilt, 3deg); }
+}
+
+/* Nav: slides in from the left on first load */
+@keyframes chip-enter {
+  from { opacity: 0; translate: 60vw 0; scale: 0.4; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes nav-enter {
+    from { translate: -160px 0; opacity: 0; }
+    to { translate: 0 0; opacity: 1; }
+}
+
+/* Registry flow: packet travelling along a beam */
+@keyframes flow-y {
+    0% { top: 0%; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+}
+
+/* Registry flow: paths draw themselves in on first paint (needs pathLength=1) */
+@keyframes flow-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+.flow-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: flow-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+/* Registry flow: a new batch's rows rise in from below */
+@keyframes row-rise {
+    from { transform: translateY(28px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+/* Registry flow: editor panel rises into the machine window */
+@keyframes panel-up {
+    from { transform: translateY(100%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+/* Registry flow: scan line across the hub chip while transforming */
+@keyframes scan-y {
+    from { transform: translateY(-100%); }
+    to { transform: translateY(300%); }
+}
+
+/* Registry flow: light sweep across the repo being fetched */
+@keyframes shimmer {
+    to { transform: translateX(300%); }
+}
+
+/* Skills schematic: a packet runs once along its wire (element sets offset-path) */
+@keyframes wire-run {
+    0% { offset-distance: 0%; opacity: 0; }
+    12% { opacity: 1; }
+    88% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flow-draw {
+        animation: none;
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes pulse-slow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .5; }
+}
+
+@keyframes ripple {
+    0% { transform: scale(0.8); opacity: 1; }
+    100% { transform: scale(2); opacity: 0; }
+}
+
+@keyframes fade-up {
+    0% { opacity: 0; transform: translateY(20px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+body {
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+    background: hsl(var(--primary) / 0.22);
+}
+
+:focus-visible {
+    outline-color: hsl(var(--ring));
+}
+
+* {
+    scrollbar-color: hsl(var(--border)) transparent;
+}
+
+.glass-panel {
+    @apply bg-background/70 backdrop-blur-md border border-border;
+}
