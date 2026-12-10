@@ -22,19 +22,34 @@ const LABEL = "hidden md:block absolute font-mono text-[9px] leading-none text-m
  *  - edges="ends": along the top and bottom edges, measuring left → right.
  *  - edges="top" / "bottom": along that one edge only.
  *  - edges="left" / "right": down that one edge only.
- * `scroll` (right edge only) runs the ruler upward like a tape, its numbers counting on,
- * like the right ruler on the hero backdrop. It holds still under reduced motion.
+ * `scroll` runs the ruler like a tape, its numbers counting on: the right edge drifts
+ * upward (like the right ruler on the hero backdrop), the top edge drifts left → right,
+ * or right → left with `reverse`.
+ * It holds still under reduced motion.
  */
-export function SideRulers({ edges = "sides", scroll = false }: { edges?: "sides" | "ends" | "top" | "bottom" | "left" | "right"; scroll?: boolean }) {
+export function SideRulers({
+    edges = "sides",
+    scroll = false,
+    reverse = false,
+}: {
+    edges?: "sides" | "ends" | "top" | "bottom" | "left" | "right";
+    scroll?: boolean;
+    reverse?: boolean;
+}) {
     if (scroll && edges === "right") return <ScrollingRuler />;
+    if (scroll && edges === "top") return <ScrollingRuler horizontal reverse={reverse} />;
     return <StaticRulers edges={edges} />;
 }
 
 /** Px per second the scrolling ruler moves up (same as the hero's right ruler). */
 const SPEED = 18;
 
-/** A right-edge ruler that drifts upward forever; labels count on as each major tick passes. */
-function ScrollingRuler() {
+/**
+ * A ruler that drifts forever; labels count on as each major tick passes.
+ * Vertical: down the right edge, moving up. Horizontal: along the top edge, moving right
+ * (or left, with `reverse`).
+ */
+function ScrollingRuler({ horizontal = false, reverse = false }: { horizontal?: boolean; reverse?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
     const tape = useRef<HTMLDivElement>(null);
     const [length, setLength] = useState(0);
@@ -43,7 +58,7 @@ function ScrollingRuler() {
     useEffect(() => {
         const el = ref.current;
         if (!el) return;
-        const ro = new ResizeObserver(() => setLength(el.offsetHeight));
+        const ro = new ResizeObserver(() => setLength(horizontal ? el.offsetWidth : el.offsetHeight));
         ro.observe(el);
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => ro.disconnect();
 
@@ -61,7 +76,7 @@ function ScrollingRuler() {
                 lastBase = b;
                 setBase(b);
             }
-            if (tape.current) tape.current.style.transform = `translateY(${-(shift - b)}px)`;
+            if (tape.current) tape.current.style.transform = horizontal ? `translateX(${reverse ? -(shift - b) : shift - b}px)` : `translateY(${-(shift - b)}px)`;
         };
         const start = () => {
             if (raf || !visible || document.hidden) return;
@@ -87,11 +102,33 @@ function ScrollingRuler() {
             io.disconnect();
             document.removeEventListener("visibilitychange", onVis);
         };
-    }, []);
+    }, [horizontal, reverse]);
 
-    // one extra major below the edge, so the tape never runs out as it slides up
+    // one extra major past the edge, so the tape never runs out as it slides
     const marks: number[] = [];
     for (let p = MAJOR; p < length + MAJOR; p += MAJOR) marks.push(p);
+
+    if (horizontal) {
+        // each mark keeps its number as it travels and new, higher numbers enter at the
+        // trailing edge. Rightward: the tape starts one major left of the edge, numbers fall to
+        // the right. Leftward (reverse): it starts at the edge, numbers rise to the right.
+        const top = Math.ceil(length / MAJOR) * MAJOR + MAJOR;
+        return (
+            <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none select-none">
+                <div className="absolute top-0 inset-x-0 h-12 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]">
+                    <div ref={tape} className="absolute inset-y-0 will-change-transform" style={{ left: reverse ? 0 : -MAJOR, width: length + MAJOR }}>
+                        <span className="absolute top-0 inset-x-0" style={ticks("right", 5, GAP)} />
+                        <span className="absolute top-0 inset-x-0" style={ticks("right", 10, MAJOR)} />
+                        {marks.map(x => (
+                            <span key={x} className={`${LABEL} top-3.5 -translate-x-1/2`} style={{ left: x }}>
+                                {String(reverse ? x + base : top - x + base).padStart(4, "0")}
+                            </span>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none select-none">

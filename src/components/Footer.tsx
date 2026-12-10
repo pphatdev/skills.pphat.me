@@ -6,6 +6,7 @@ import { Brackets } from "./Brackets";
 import { GithubIcon } from "./icons/github";
 import registryPkg from "@pphatdev/registry/package.json";
 import { BrandWordmark } from "./BrandMark";
+import { SideRulers } from "./home/SideRulers";
 
 const VERSION = registryPkg.version;
 const INIT_CMD = "npx pphat add skill pphatdev/skills";
@@ -69,6 +70,7 @@ export default function Footer() {
 
     return (
         <footer id="footer" className="relative w-full mt-12 border-t border-border/60 overflow-hidden">
+            <SideRulers edges="top" scroll />
             <div className="container mx-auto max-w-6xl px-4 sm:px-6 pt-14 md:pt-20">
                 {/* ---------- closing command ---------- */}
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
