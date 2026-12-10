@@ -1,14 +1,19 @@
 import { ImageResponse } from "next/og";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { SKILLS_REPO, SKILL_AGENTS, getSkills } from "@/lib/skills";
 
 export const dynamic = "force-static";
 export const alt = "Agent Skills: SKILL.md playbooks for Claude Code, Cursor, GitHub Copilot and more";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+/** public/mark.svg viewBox width (its height is 300). */
+const MARK_W = 487;
 
 /** Site-wide share card (child routes inherit it). */
 export default async function Image() {
     const count = (await getSkills()).length;
+    const mark = `data:image/svg+xml;base64,${(await readFile(join(process.cwd(), "public/mark.svg"))).toString("base64")}`;
     return new ImageResponse(
         (
             <div
@@ -25,7 +30,12 @@ export default async function Image() {
                     backgroundSize: "48px 48px",
                 }}
             >
-                <div style={{ display: "flex", fontSize: 26, letterSpacing: 6, textTransform: "uppercase", color: "#8A96A3" }}>skills.pphat.me</div>
+                {/* `លស./skills` lockup: the mark, then "skills" on the same baseline. */}
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 10 }}>
+                    <img src={mark} height={80} width={Math.round((80 * MARK_W) / 300)} alt="" />
+                    <div style={{ display: "flex", fontSize: 72, lineHeight: 1, fontWeight: 700, letterSpacing: -2, fontFamily: "monospace", marginBottom: -4 }}>skills</div>
+                    <div style={{ display: "flex", marginLeft: 24, marginBottom: 6, fontSize: 24, letterSpacing: 4, textTransform: "uppercase", color: "#8A96A3" }}>skills.pphat.me</div>
+                </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                     <div style={{ display: "flex", fontSize: 92, fontWeight: 800, lineHeight: 1.05 }}>Agent Skills</div>
                     <div style={{ display: "flex", fontSize: 38, color: "#B8C2CC", maxWidth: 960 }}>
