@@ -189,7 +189,15 @@
     to { transform: translateX(-50%); }
 }
 
+@keyframes marquee-y {
+    from { transform: translateY(0); }
+    to { transform: translateY(-50%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .marquee-track-y {
+        animation: none !important;
+    }
     .marquee-track {
         animation: none !important;
     }
