@@ -22,8 +22,95 @@ const LABEL = "hidden md:block absolute font-mono text-[9px] leading-none text-m
  *  - edges="ends": along the top and bottom edges, measuring left → right.
  *  - edges="top" / "bottom": along that one edge only.
  *  - edges="left" / "right": down that one edge only.
+ * `scroll` (right edge only) runs the ruler upward like a tape, its numbers counting on,
+ * like the right ruler on the hero backdrop. It holds still under reduced motion.
  */
-export function SideRulers({ edges = "sides" }: { edges?: "sides" | "ends" | "top" | "bottom" | "left" | "right" }) {
+export function SideRulers({ edges = "sides", scroll = false }: { edges?: "sides" | "ends" | "top" | "bottom" | "left" | "right"; scroll?: boolean }) {
+    if (scroll && edges === "right") return <ScrollingRuler />;
+    return <StaticRulers edges={edges} />;
+}
+
+/** Px per second the scrolling ruler moves up (same as the hero's right ruler). */
+const SPEED = 18;
+
+/** A right-edge ruler that drifts upward forever; labels count on as each major tick passes. */
+function ScrollingRuler() {
+    const ref = useRef<HTMLDivElement>(null);
+    const tape = useRef<HTMLDivElement>(null);
+    const [length, setLength] = useState(0);
+    const [base, setBase] = useState(0); // whole majors scrolled so far, in px
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => setLength(el.offsetHeight));
+        ro.observe(el);
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => ro.disconnect();
+
+        let raf = 0;
+        let visible = true;
+        let shift = 0;
+        let last = performance.now();
+        let lastBase = 0;
+        const loop = (now: number) => {
+            raf = requestAnimationFrame(loop);
+            shift += (SPEED * Math.min(now - last, 100)) / 1000;
+            last = now;
+            const b = Math.floor(shift / MAJOR) * MAJOR;
+            if (b !== lastBase) {
+                lastBase = b;
+                setBase(b);
+            }
+            if (tape.current) tape.current.style.transform = `translateY(${-(shift - b)}px)`;
+        };
+        const start = () => {
+            if (raf || !visible || document.hidden) return;
+            last = performance.now();
+            raf = requestAnimationFrame(loop);
+        };
+        const stop = () => {
+            cancelAnimationFrame(raf);
+            raf = 0;
+        };
+        const io = new IntersectionObserver(([e]) => {
+            visible = e.isIntersecting;
+            if (visible) start();
+            else stop();
+        });
+        io.observe(el);
+        const onVis = () => (document.hidden ? stop() : start());
+        document.addEventListener("visibilitychange", onVis);
+        start();
+        return () => {
+            stop();
+            ro.disconnect();
+            io.disconnect();
+            document.removeEventListener("visibilitychange", onVis);
+        };
+    }, []);
+
+    // one extra major below the edge, so the tape never runs out as it slides up
+    const marks: number[] = [];
+    for (let p = MAJOR; p < length + MAJOR; p += MAJOR) marks.push(p);
+
+    return (
+        <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none select-none">
+            <div className="absolute right-0 inset-y-0 w-12 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_40px,black_calc(100%-40px),transparent)]">
+                <div ref={tape} className="absolute inset-x-0 top-0 will-change-transform" style={{ height: length + MAJOR }}>
+                    <span className="absolute right-0 inset-y-0" style={ticks("down", 5, GAP)} />
+                    <span className="absolute right-0 inset-y-0" style={ticks("down", 10, MAJOR)} />
+                    {marks.map(y => (
+                        <span key={y} className={`${LABEL} right-3.5 -translate-y-1/2`} style={{ top: y }}>
+                            {String(y + base).padStart(4, "0")}
+                        </span>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function StaticRulers({ edges }: { edges: "sides" | "ends" | "top" | "bottom" | "left" | "right" }) {
     const ref = useRef<HTMLDivElement>(null);
     const [length, setLength] = useState(0);
     const vertical = edges === "sides" || edges === "left" || edges === "right";

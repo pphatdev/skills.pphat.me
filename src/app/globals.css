@@ -103,6 +103,7 @@
 
     --font-sans: var(--font-sans);
     --font-mono: var(--font-mono);
+    --font-display: var(--font-display);
 
     --animate-pulse-slow: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     --animate-ripple: ripple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
@@ -148,6 +149,11 @@
 }
 
 /* Registry flow: a new batch's rows rise in from below */
+@keyframes term-line {
+    from { transform: translateY(3px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
 @keyframes row-rise {
     from { transform: translateY(28px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
@@ -178,7 +184,18 @@
     100% { offset-distance: 100%; opacity: 0; }
 }
 
+@keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .marquee-track {
+        animation: none !important;
+    }
+    .marquee-row {
+        overflow-x: auto;
+    }
     .flow-draw {
         animation: none;
         stroke-dashoffset: 0;

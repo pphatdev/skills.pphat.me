@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
@@ -19,6 +19,9 @@ const links: { label: string; href: string; exact?: boolean }[] = [
 const GITHUB_URL = "https://github.com/pphatdev/skills";
 const NPM_URL = "https://www.npmjs.com/package/@pphatdev/registry";
 const index = (i: number) => String(i + 1).padStart(2, "0");
+/** Dock rail: the hairline segment drawn in each gap between labels (hidden on the bar). */
+const SEG = "hidden dock:block self-center w-5 h-px bg-border";
+const SEG_SM = "hidden dock:block self-center w-2 h-px bg-border";
 /*
  * Rail ⇄ bar morph runs in two steps: swing (rotate + top) and slide (left + translate).
  * Base timings below are scaled per move by the scroll speed (see `speedScale`).
@@ -264,9 +267,17 @@ export default function Header() {
                     ref={navRef}
                     aria-label="Main"
                     style={evenWidth ? { minWidth: evenWidth } : undefined}
-                    className={`${onDarkHero ? "dark" : ""} relative h-12 flex items-stretch whitespace-nowrap bg-card/95 text-foreground border border-border backdrop-blur-xl shadow-lg shadow-black/10 dark:shadow-black/30 transition-colors duration-300 font-mono`}
+                    className={`${onDarkHero ? "dark" : ""} relative h-12 flex items-stretch whitespace-nowrap bg-card/95 text-foreground border border-border backdrop-blur-xl shadow-lg shadow-black/10 dark:shadow-black/30 dock:bg-transparent dock:border-transparent dock:backdrop-blur-none dock:shadow-none transition-colors duration-300 font-mono`}
                 >
-                    <Brackets size={8} inset={-1} />
+                    {/*
+                     * Bar: boxed, with corner brackets. Dock rail: no box; one hairline through the labels' centre,
+                     * drawn as segments in the gaps (SEG) plus a screen-height run off each end, so nothing masks the page.
+                     */}
+                    <span className="contents dock:hidden">
+                        <Brackets size={8} inset={-1} />
+                    </span>
+                    <span aria-hidden className="hidden dock:block absolute right-full mr-1 top-1/2 w-[100vh] h-px bg-border" />
+                    <span aria-hidden className="hidden dock:block absolute left-full ml-1 top-1/2 w-[100vh] h-px bg-border" />
 
                     {/* Menu links: on the right rail only this group is flipped 180° (instantly, mid-swing), so it reads top → bottom */}
                     <div
@@ -276,48 +287,52 @@ export default function Header() {
                         {links.map((link, i) => {
                             const active = isActive(link);
                             return (
+                                <Fragment key={link.href}>
+                                {i > 0 && <span aria-hidden className={SEG} />}
                                 <Link
-                                    key={link.href}
                                     href={link.href}
                                     aria-current={active ? "page" : undefined}
-                                    className={`group relative inline-flex items-center gap-1.5 px-2.5 sm:px-4 text-[11px] font-bold uppercase tracking-widest transition-colors duration-200 ${active ? "text-foreground bg-muted/60" : "text-muted-foreground hover:text-foreground hover:bg-muted/30"}`}
+                                    className={`group relative inline-flex items-center gap-1.5 px-2.5 sm:px-4 dock:px-2 text-[11px] font-bold uppercase tracking-widest transition-colors duration-200 ${active ? "text-foreground bg-muted/60 dock:bg-transparent" : "text-muted-foreground hover:text-foreground hover:bg-muted/30 dock:hover:bg-transparent"}`}
                                 >
                                     <span className={`hidden sm:inline text-[9px] tabular-nums ${active ? "text-primary" : "text-muted-foreground/50"}`}>{index(i)}</span>
                                     {link.label}
                                     {/* bottom edge on the bar; top edge (= the rail's left edge) in rail layout */}
                                     <span
                                         aria-hidden
-                                        className={`absolute inset-x-2 ${edge} h-0.5 origin-left transition-[scale,opacity] duration-300 ${fading ? "dock:opacity-0" : ""} ${active ? "bg-primary scale-x-100" : "bg-muted-foreground/50 scale-x-0 group-hover:scale-x-100"}`}
+                                        className={`dock:hidden absolute inset-x-2 ${edge} h-0.5 origin-left transition-[scale,opacity] duration-300 ${fading ? "dock:opacity-0" : ""} ${active ? "bg-primary scale-x-100" : "bg-muted-foreground/50 scale-x-0 group-hover:scale-x-100"}`}
                                     />
                                 </Link>
+                                </Fragment>
                             );
                         })}
                     </div>
 
-                    <span className={`w-px my-3 bg-border ${dividerOrder} ${swapFade}`} aria-hidden />
+                    <span className={`w-px my-3 bg-border dock:w-5 dock:h-px dock:my-0 dock:self-center ${dividerOrder} ${swapFade}`} aria-hidden />
 
-                    <div className={`flex items-center gap-0.5 px-1.5 ${groupOrder} ${swapFade}`}>
+                    <div className={`flex items-center gap-0.5 px-1.5 dock:gap-0 dock:px-0 ${groupOrder} ${swapFade}`}>
                         <span className={`flex motion-reduce:transition-none! ${upright}`} style={uprightStyle}>
-                            <ThemeToggle className="w-8 h-8 text-muted-foreground hover:text-foreground hover:bg-muted/50" />
+                            <ThemeToggle className="w-8 h-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 dock:hover:bg-transparent" />
                         </span>
+                        <span aria-hidden className={SEG_SM} />
                         <span className={`flex motion-reduce:transition-none! ${upright}`} style={uprightStyle}>
                             <a
                                 href={GITHUB_URL}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center justify-center w-8 h-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                                className="flex items-center justify-center w-8 h-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 dock:hover:bg-transparent transition-colors"
                                 title="GitHub"
                                 aria-label="GitHub repository"
                             >
                                 <GithubIcon width={15} height={15} />
                             </a>
                         </span>
+                        <span aria-hidden className={SEG_SM} />
                         <span className={`flex motion-reduce:transition-none! ${upright}`} style={uprightStyle}>
                             <a
                                 href={NPM_URL}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center justify-center w-8 h-8 text-[#CB3837] hover:bg-muted/50 transition-colors"
+                                className="flex items-center justify-center w-8 h-8 text-[#CB3837] hover:bg-muted/50 dock:hover:bg-transparent transition-colors"
                                 title="npm"
                                 aria-label="npm package"
                             >

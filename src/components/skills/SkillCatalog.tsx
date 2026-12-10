@@ -68,13 +68,14 @@ export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agen
     return (
         <section id="catalog" className="relative scroll-mt-20 py-16 sm:py-20 border-b border-border/60">
             <SideRulers edges="top" />
+            <SideRulers edges="right" scroll />
             <div className="container mx-auto max-w-6xl px-4 sm:px-6">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-10">
                     <div className="flex flex-col gap-3 max-w-xl">
                         <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
                             <span className="text-primary">{"//"}</span> catalog
                         </span>
-                        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.1] text-foreground">Browse the skills</h2>
+                        <h2 className="text-4xl sm:text-5xl font-display font-normal uppercase leading-[1.05] text-foreground">Browse the skills</h2>
                         <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
                             Tick the skills you want and pick your agents. The command below builds itself, ready to paste.
                         </p>
@@ -88,7 +89,7 @@ export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agen
                         ].map(([k, v], i) => (
                             <div key={k} className={`flex flex-col gap-1 px-5 py-3 ${i ? "border-l border-border" : ""}`}>
                                 <dt className="text-[9px] uppercase tracking-widest text-muted-foreground">{k}</dt>
-                                <dd className="text-lg font-bold tabular-nums text-foreground">{v}</dd>
+                                <dd className="text-2xl font-display tabular-nums text-foreground">{v}</dd>
                             </div>
                         ))}
                     </dl>

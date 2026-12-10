@@ -37,7 +37,7 @@ export default async function SkillTargets() {
                     <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
                         <span className="text-primary">{"//"}</span> targets
                     </span>
-                    <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.1] text-foreground">Installs where your agent looks</h2>
+                    <h2 className="text-4xl sm:text-5xl font-display font-normal uppercase leading-[1.05] text-foreground">Installs where your agent looks</h2>
                     <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
                         One command, {n} agents. Each skill is copied into the folder its agent reads, and the lockfile keeps your team on the same revision.
                     </p>

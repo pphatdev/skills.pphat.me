@@ -11,7 +11,8 @@ import { useEffect, useRef } from "react";
  *    crosshair lines + a coordinate readout follow it.
  *  - Signals: short light streaks travel along major grid lines.
  *  - Activity: random cells on major lines flash and fade.
- *  - Rulers: tick marks with numbers down both side edges and along the top.
+ *  - Rulers: tick marks with numbers down both side edges and along the top;
+ *    the right one scrolls upward like a tape, its numbers counting on.
  *
  * Runs at ~30fps only while on screen and the tab is visible; fully static
  * under prefers-reduced-motion.
@@ -28,6 +29,7 @@ const CELL_FILL_A = 0.03;
 const CELL_STROKE_A = 0.1;
 const SIGNAL_A = 0.25;   // streak head opacity
 const RULER_A = 0.3;
+const RULER_SPEED = 18; // px/s the right ruler scrolls up
 const EASE = 0.16;       // follow speed (0..1)
 const MAX_SIGNALS = 7;
 const MAX_CELLS = 8;
@@ -58,6 +60,7 @@ export function TechField({ className = "" }: { className?: string }) {
         let lineColor = "212 14% 18%";
         let mono = "ui-monospace, monospace";
         let raf = 0;
+        let rulerShift = 0; // how far the right ruler has scrolled up (px)
         let last = 0;
         let lastCell = 0;
         let visible = true;
@@ -188,7 +191,7 @@ export function TechField({ className = "" }: { className?: string }) {
                 ctx.stroke();
             }
 
-            // 5. rulers on both side edges
+            // 5. rulers on both side edges: the left one fixed, the right one scrolling up
             ctx.fillStyle = `hsl(${color} / ${RULER_A})`;
             ctx.font = `9px ${mono}`;
             ctx.textBaseline = "middle";
@@ -196,13 +199,28 @@ export function TechField({ className = "" }: { className?: string }) {
                 const isMajor = Math.abs(((y - offY) / GAP) % MAJOR) < 0.01;
                 const len = isMajor ? 10 : 5;
                 ctx.fillRect(0, Math.round(y), len, 1);
+                if (isMajor && y > 20 && y < height - 20) {
+                    ctx.textAlign = "left";
+                    ctx.fillText(String(Math.round(y)).padStart(4, "0"), 14, y);
+                }
+            }
+            const shift = rulerShift % GAP;
+            const step0 = Math.floor(rulerShift / GAP);
+            const base = offY % GAP;
+            const first = Math.round((base - offY) / GAP) + step0; // tape index of the first tick
+            ctx.textAlign = "right";
+            for (let k = 0, y = base - shift; y <= height + GAP; k++, y += GAP) {
+                // ticks are indexed along the endless tape, so majors and labels travel with it
+                const n = first + k;
+                const isMajor = ((n % MAJOR) + MAJOR) % MAJOR === 0;
+                const len = isMajor ? 10 : 5;
                 ctx.fillRect(width - len, Math.round(y), len, 1);
                 if (isMajor && y > 20 && y < height - 20) {
-                    const label = String(Math.round(y)).padStart(4, "0");
-                    ctx.textAlign = "left";
-                    ctx.fillText(label, 14, y);
-                    ctx.textAlign = "right";
-                    ctx.fillText(label, width - 14, y);
+                    // fade labels in at the bottom edge and out at the top
+                    const edge = Math.min(1, (y - 20) / 40, (height - 20 - y) / 40);
+                    ctx.globalAlpha = Math.max(0, edge);
+                    ctx.fillText(String(Math.round(offY + n * GAP)).padStart(4, "0"), width - 14, y);
+                    ctx.globalAlpha = 1;
                 }
             }
 
@@ -248,6 +266,7 @@ export function TechField({ className = "" }: { className?: string }) {
             if (reduced) return;
 
             // advance animated state
+            rulerShift += RULER_SPEED * (dt / 1000);
             for (const s of signals) s.pos += s.dir * s.speed * (dt / 1000);
             signals = signals.filter((s) => {
                 const extent = s.horizontal ? width : height;

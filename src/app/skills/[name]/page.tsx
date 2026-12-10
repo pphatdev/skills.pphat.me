@@ -101,9 +101,9 @@ export default async function SkillPage({ params }: Props) {
                             {skill.files.length} file{skill.files.length === 1 ? "" : "s"}
                         </span>
                     </div>
-                    <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.1] text-foreground">
+                    <h1 className="text-4xl sm:text-5xl font-display font-normal uppercase leading-[1.05] text-foreground">
                         {skill.title}
-                        {skill.title !== skill.name && <span className="block mt-2 font-mono text-base font-bold text-muted-foreground">{skill.name}</span>}
+                        {skill.title !== skill.name && <span className="block mt-3 font-mono text-base font-bold normal-case text-muted-foreground">{skill.name}</span>}
                     </h1>
                     {skill.description && <p className="text-base text-muted-foreground leading-relaxed">{skill.description}</p>}
                     <div className="flex flex-col gap-2 pt-2">
