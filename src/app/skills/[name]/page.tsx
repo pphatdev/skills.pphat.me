@@ -5,6 +5,9 @@ import { CopyCommand } from "@/components/CopyCommand";
 import { Markdown } from "@/lib/markdown";
 import { SITE_URL } from "@/lib/site";
 import { SKILL_AGENTS, SKILLS_REPO, getSkill, getSkillBody, getSkills, skillPath } from "@/lib/skills";
+import { getCredit } from "@/lib/authors";
+import { AuthorByline } from "@/components/skills/AuthorByline";
+import { ContentRulers } from "@/components/home/ContentRulers";
 
 export const dynamicParams = false;
 
@@ -45,6 +48,8 @@ export default async function SkillPage({ params }: Props) {
     const content = body.replace(/^#\s+.+\n?/, "").trim();
     const command = `npx pphat add skill ${SKILLS_REPO} --skill ${skill.name}`;
     const url = `${SITE_URL}${skillPath(skill.name)}`;
+    const credit = await getCredit(skill.name);
+    const ownSkill = credit.author.toLowerCase() === SKILLS_REPO.split("/")[0].toLowerCase();
     const related = (await getSkills()).filter(s => s.category === skill.category && s.name !== skill.name).slice(0, 6);
 
     const jsonLd = {
@@ -59,7 +64,7 @@ export default async function SkillPage({ params }: Props) {
                 url,
                 inLanguage: "en",
                 isPartOf: { "@id": `${SITE_URL}/#website` },
-                author: { "@type": "Person", name: "Sophat LEAT (PPhat)", url: "https://pphat.me" },
+                author: ownSkill ? { "@type": "Person", name: "Sophat LEAT (PPhat)", url: "https://pphat.me" } : { "@type": "Person", name: credit.author, url: `https://github.com/${credit.author}` },
                 about: { "@type": "SoftwareSourceCode", name: skill.name, codeRepository: skill.url, programmingLanguage: "Markdown" },
                 keywords: [skill.category, skill.role, "SKILL.md", "agent skills"].filter(Boolean).join(", "),
             },
@@ -77,7 +82,8 @@ export default async function SkillPage({ params }: Props) {
     return (
         <main className="flex-1 relative">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-            <article className="container mx-auto max-w-3xl px-4 sm:px-6 py-12 sm:py-16">
+            <article className="relative container mx-auto max-w-5xl px-4 sm:px-6 py-12 sm:py-16">
+                <ContentRulers />
                 <nav aria-label="Breadcrumb" className="mb-8 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
                     <ol className="flex flex-wrap items-center gap-2">
                         <li>
@@ -94,7 +100,6 @@ export default async function SkillPage({ params }: Props) {
 
                 <header className="flex flex-col gap-4 pb-8 border-b border-border">
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                        <span className="px-1.5 border border-border">{skill.category}</span>
                         {skill.role && <span className="px-1.5 border border-border">{skill.role}</span>}
                         {skill.invocable && <span className="px-1.5 border border-border normal-case tracking-normal">/{skill.name}</span>}
                         <span className="tabular-nums">
@@ -106,6 +111,7 @@ export default async function SkillPage({ params }: Props) {
                         {skill.title !== skill.name && <span className="block mt-3 font-mono text-base font-bold normal-case text-muted-foreground">{skill.name}</span>}
                     </h1>
                     {skill.description && <p className="text-base text-muted-foreground leading-relaxed">{skill.description}</p>}
+                    <AuthorByline name={skill.name} credit={credit} />
                     <div className="flex flex-col gap-2 pt-2">
                         <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Install</h2>
                         <CopyCommand command={command} />

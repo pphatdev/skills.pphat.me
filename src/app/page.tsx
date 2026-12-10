@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 import SkillsHero from "@/components/skills/SkillsHero";
 import SkillMarquee from "@/components/skills/SkillMarquee";
-import SkillCatalog from "@/components/skills/SkillCatalog";
+import SkillCatalog, { type Owners } from "@/components/skills/SkillCatalog";
+import { getCredit } from "@/lib/authors";
 import SkillTargets from "@/components/skills/SkillTargets";
 import { SITE_URL } from "@/lib/site";
 import { SKILL_AGENTS, getAgentBrands, getSkills, skillPath, type Skill } from "@/lib/skills";
@@ -33,6 +34,12 @@ function pickSpecimens(skills: Skill[]) {
 
 export default async function SkillsPage() {
     const skills = await getSkills();
+    const owners: Owners = Object.fromEntries(
+        await Promise.all(skills.map(async s => {
+            const c = await getCredit(s.name);
+            return [s.name, { login: c.author, verified: c.verified }] as const;
+        }))
+    );
     const marquee = skills.map(({ name, category, invocable }) => ({ name, category, invocable }));
     const half = Math.ceil(marquee.length / 2);
     const agentMarks = (await getAgentBrands()).flatMap(a => (a.mark ? [{ id: a.id, name: a.name, mark: a.mark, light: a.light, dark: a.dark }] : []));
@@ -76,7 +83,7 @@ export default async function SkillsPage() {
                 strip={<SkillMarquee id="all-skills" reverse skills={marquee.slice(0, half)} />}
             />
             <SkillMarquee skills={marquee.length > 1 ? marquee.slice(half) : marquee} className="border-b border-border/60" />
-            <SkillCatalog skills={skills} agents={SKILL_AGENTS.filter(a => BUILDER_AGENTS.includes(a.id)).map(({ id, name }) => ({ id, name }))} />
+            <SkillCatalog skills={skills} owners={owners} agents={SKILL_AGENTS.filter(a => BUILDER_AGENTS.includes(a.id)).map(({ id, name }) => ({ id, name }))} />
             <SkillTargets />
         </main>
     );
