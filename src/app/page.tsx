@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import SkillsHero from "@/components/skills/SkillsHero";
+import SkillMarquee from "@/components/skills/SkillMarquee";
 import SkillCatalog from "@/components/skills/SkillCatalog";
 import SkillTargets from "@/components/skills/SkillTargets";
 import { SITE_URL } from "@/lib/site";
@@ -32,6 +33,8 @@ function pickSpecimens(skills: Skill[]) {
 
 export default async function SkillsPage() {
     const skills = await getSkills();
+    const marquee = skills.map(({ name, category, invocable }) => ({ name, category, invocable }));
+    const half = Math.ceil(marquee.length / 2);
     const agentMarks = (await getAgentBrands()).flatMap(a => (a.mark ? [{ id: a.id, name: a.name, mark: a.mark, light: a.light, dark: a.dark }] : []));
     const jsonLd = {
         "@context": "https://schema.org",
@@ -70,7 +73,9 @@ export default async function SkillsPage() {
                 agents={SKILL_AGENTS.length}
                 specimens={pickSpecimens(skills)}
                 agentMarks={agentMarks}
+                strip={<SkillMarquee id="all-skills" reverse skills={marquee.slice(0, half)} />}
             />
+            <SkillMarquee skills={marquee.length > 1 ? marquee.slice(half) : marquee} className="border-b border-border/60" />
             <SkillCatalog skills={skills} agents={SKILL_AGENTS.filter(a => BUILDER_AGENTS.includes(a.id)).map(({ id, name }) => ({ id, name }))} />
             <SkillTargets />
         </main>

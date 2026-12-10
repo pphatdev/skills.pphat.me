@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono, Bitcount_Grid_Double } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -11,6 +11,13 @@ const jakarta = Plus_Jakarta_Sans({
     subsets: ["latin"],
     weight: ["400", "500", "600", "700", "800"],
     variable: "--font-sans",
+});
+
+/** Dot-matrix display face: headings, stat numbers and the ស./SKIllS wordmark. */
+const bitcount = Bitcount_Grid_Double({
+    subsets: ["latin"],
+    weight: ["400"],
+    variable: "--font-display",
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -77,7 +84,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     return (
         <html
             lang="en"
-            className={`${jakarta.variable} ${jetbrainsMono.variable} h-full scroll-smooth motion-reduce:scroll-auto scroll-pt-20 antialiased`}
+            className={`${jakarta.variable} ${jetbrainsMono.variable} ${bitcount.variable} h-full scroll-smooth motion-reduce:scroll-auto scroll-pt-20 antialiased`}
             data-scroll-behavior="smooth"
             suppressHydrationWarning
         >

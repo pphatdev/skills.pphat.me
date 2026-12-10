@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Brackets } from "./Brackets";
 import { GithubIcon } from "./icons/github";
 import registryPkg from "@pphatdev/registry/package.json";
+import { BrandWordmark } from "./BrandMark";
 
 const VERSION = registryPkg.version;
 const INIT_CMD = "npx pphat add skill pphatdev/skills";
@@ -75,7 +76,7 @@ export default function Footer() {
                         <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
                             <span className="text-primary">{"//"}</span> eof
                         </span>
-                        <p className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-[1.15] text-foreground">Add every skill with one command.</p>
+                        <p className="text-3xl sm:text-4xl font-display font-normal uppercase leading-[1.1] text-foreground">Add every skill with one command.</p>
                         <div className="flex items-center gap-2 h-10 max-w-sm border border-border bg-code pl-3 pr-1 font-mono text-xs text-code-foreground">
                             <span className="text-code-muted select-none">$</span>
                             <code className="flex-1 truncate select-all">{INIT_CMD}</code>
@@ -205,9 +206,12 @@ export default function Footer() {
 
             {/* ---------- wordmark ---------- */}
             <div aria-hidden className="relative select-none pointer-events-none border-t border-border/60">
-                <p className="text-center font-mono font-extrabold uppercase leading-[0.8] tracking-tighter text-muted text-[clamp(2.5rem,11vw,18rem)] translate-y-[18%] whitespace-nowrap">
-                    skills<span className="text-primary/25">.</span>pphat.me
-                </p>
+                {/* Same box as the footer content; the size is fitted so the wordmark fills the padded width. */}
+                <div className="@container container mx-auto max-w-6xl px-4 sm:px-6">
+                    <p className="text-center leading-[0.8] text-muted text-[19.3cqw] translate-y-[2%]">
+                        <BrandWordmark body="fill-current" accent="fill-primary/25" period="text-primary/25" textClassName="tracking-[-0.05em]" />
+                    </p>
+                </div>
             </div>
         </footer>
     );
