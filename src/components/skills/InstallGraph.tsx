@@ -6,6 +6,34 @@ import { CopyButton } from "../CopyCommand";
 import type { Skill } from "@/lib/skills";
 
 export const STAGES = ["detect", "fetch", "write", "lock"] as const;
+export type Step = {
+    /** Index into STAGES (0 = detect, 1 = fetch, 2 = write, 3 = lock). */
+    stage: 0 | 1 | 2 | 3;
+    /** Active agent index (0–2) when stepping through targets one by one. */
+    agent?: number;
+    /** Final settled state where every node and edge is complete. */
+    done?: true;
+    /** Duration this step holds before advancing (ms). */
+    ms: number;
+};
+
+/** Sequential one-by-one timeline for a single skill install. */
+export const STEPS: readonly Step[] = [
+    // 01 detect: probe each target agent one by one
+    { stage: 0, agent: 0, ms: 900 },
+    { stage: 0, agent: 1, ms: 900 },
+    { stage: 0, agent: 2, ms: 900 },
+    // 02 fetch: clone skill from source repo into CLI
+    { stage: 1, ms: 1500 },
+    // 03 write: copy skill into each agent folder one by one
+    { stage: 2, agent: 0, ms: 1300 },
+    { stage: 2, agent: 1, ms: 1300 },
+    { stage: 2, agent: 2, ms: 1300 },
+    // 04 lock: record in skills-lock.json, then hold the finished graph
+    { stage: 3, ms: 1400 },
+    { stage: 3, done: true, ms: 2600 },
+];
+
 /** Agents the demo installs into (`-a`), with their project folders. */
 const TARGETS = [
     ["claude", ".claude/skills/"],
@@ -14,13 +42,14 @@ const TARGETS = [
 ] as const;
 /** Skill colour from the home hero's Registry Flow. */
 const SKY = "#38bdf8";
+const SKY_SOFT = "rgba(56, 189, 248, 0.35)";
 const EMERALD = "hsl(var(--primary))";
 
 export type Specimen = Pick<Skill, "name" | "description" | "invocable" | "files" | "category">;
 /** An agent's real logo (data URI) with its ink on the light / dark page background. */
 export type AgentMark = { id: string; name: string; mark: string; light: string; dark: string };
 
-type State = "idle" | "run" | "done";
+type State = "idle" | "seen" | "run" | "done";
 
 /* ── graph geometry (viewBox 600 × 300) ─────────────────────────────── */
 const SRC = { x: 12, y: 104, w: 156, h: 92 };
@@ -46,9 +75,10 @@ const fit = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 /** Node frame: hairline box with a corner status marker and a header tag. */
 function Node({ box, tag, state, children }: { box: { x: number; y: number; w: number; h: number }; tag: string; state: State; children: React.ReactNode }) {
-    const stroke = state === "run" ? SKY : state === "done" ? EMERALD : undefined;
+    const stroke = state === "run" ? SKY : state === "done" ? EMERALD : state === "seen" ? SKY_SOFT : undefined;
+    const opacity = state === "idle" ? 0.5 : state === "seen" ? 0.85 : 1;
     return (
-        <g className="transition-opacity duration-300" opacity={state === "idle" ? 0.55 : 1}>
+        <g className="transition-opacity duration-500" opacity={opacity}>
             {/* fills first, outline last, so the header never covers the top edge */}
             <rect x={box.x} y={box.y} width={box.w} height={box.h} className="fill-code" />
             <rect x={box.x} y={box.y} width={box.w} height={14} className="fill-code-header" />
@@ -56,7 +86,7 @@ function Node({ box, tag, state, children }: { box: { x: number; y: number; w: n
             <text x={box.x + 6} y={box.y + 10} className="fill-code-muted" fontSize={7} letterSpacing="0.15em">
                 {tag}
             </text>
-            {/* status: ✓ done, pulsing square while running, hollow square idle */}
+            {/* status: ✓ done, pulsing square while running, tinted square when detected, hollow square idle */}
             {state === "done" ? (
                 <text x={box.x + box.w - 6} y={box.y + 10.5} textAnchor="end" fontSize={9} fill={EMERALD}>
                     ✓
@@ -68,26 +98,60 @@ function Node({ box, tag, state, children }: { box: { x: number; y: number; w: n
                     width={5}
                     height={5}
                     fill={state === "run" ? SKY : "none"}
-                    className={state === "run" ? "animate-pulse" : "stroke-code-muted"}
+                    stroke={state === "seen" ? SKY : undefined}
+                    strokeOpacity={state === "seen" ? 0.65 : undefined}
+                    className={state === "run" ? "animate-pulse" : state === "seen" ? undefined : "stroke-code-muted"}
                     strokeWidth={state === "run" ? 0 : 0.75}
                 />
             )}
             {children}
-            <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="none" className="stroke-code-border" style={stroke ? { stroke } : undefined} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            <rect
+                x={box.x}
+                y={box.y}
+                width={box.w}
+                height={box.h}
+                fill="none"
+                className="stroke-code-border transition-[stroke] duration-500"
+                style={stroke ? { stroke } : undefined}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+            />
         </g>
     );
 }
 
-/** Edge: dashed while pending, sky with a travelling packet while active, solid once used. */
-function Edge({ d, state, tick }: { d: string; state: State; tick: string }) {
+/** Edge: dashed while pending, faint sky while detected, sky with a travelling packet while active, solid emerald once done. */
+function Edge({ d, state, tick, durationMs }: { d: string; state: State; tick: string; durationMs: number }) {
+    const drawMs = Math.max(450, Math.round(durationMs * 0.8));
     return (
         <g>
             <path d={d} fill="none" className="stroke-code-border" strokeWidth={1} strokeDasharray={state === "idle" ? "3 3" : undefined} />
+            {state === "seen" && <path d={d} fill="none" stroke={SKY} strokeOpacity={0.28} strokeWidth={1} />}
             {state === "done" && <path d={d} fill="none" stroke={EMERALD} strokeOpacity={0.45} strokeWidth={1} />}
             {state === "run" && (
                 <g key={tick}>
-                    <path d={d} pathLength={1} fill="none" stroke={SKY} strokeWidth={1.25} className="flow-draw" />
-                    <rect x={-3} y={-3} width={6} height={6} fill={SKY} className="motion-reduce:hidden" style={{ offsetPath: `path('${d}')`, offsetRotate: "0deg", animation: "wire-run 900ms linear forwards" }} />
+                    <path
+                        d={d}
+                        pathLength={1}
+                        fill="none"
+                        stroke={SKY}
+                        strokeWidth={1.25}
+                        className="flow-draw"
+                        style={{ animationDuration: `${drawMs}ms` }}
+                    />
+                    <rect
+                        x={-3}
+                        y={-3}
+                        width={6}
+                        height={6}
+                        fill={SKY}
+                        className="motion-reduce:hidden"
+                        style={{
+                            offsetPath: `path('${d}')`,
+                            offsetRotate: "0deg",
+                            animation: `wire-run ${drawMs}ms cubic-bezier(0.4, 0, 0.2, 1) forwards`,
+                        }}
+                    />
                 </g>
             )}
         </g>
@@ -121,7 +185,7 @@ export default function InstallGraph({
     specimens,
     agentMarks,
     focus,
-    stage,
+    step,
     onPick,
     onHover,
 }: {
@@ -132,8 +196,8 @@ export default function InstallGraph({
     specimens: Specimen[];
     agentMarks: AgentMark[];
     focus: number;
-    /** 0–3; the stage running now (3 = lock, the run is finished). */
-    stage: number;
+    /** Index into STEPS (0..STEPS.length - 1). */
+    step: number;
     onPick: (i: number) => void;
     onHover: (paused: boolean) => void;
 }) {
@@ -143,33 +207,84 @@ export default function InstallGraph({
     const name = current?.name ?? "skill";
     const nFiles = current?.files.length ?? 0;
     const cmd = `${runner} pphat add skill ${repo} --skill ${name} -a ${TARGETS.map(t => t[0]).join(" ")}`;
-    const finished = stage === STAGES.length - 1;
+    const currentStep = STEPS[step] ?? STEPS[STEPS.length - 1];
+    const stage = currentStep.stage;
+    const activeAgent = currentStep.agent ?? -1;
+    const finished = Boolean(currentStep.done);
     const more = Math.max(0, total - specimens.length);
-    const tick = `${focus}-${stage}`;
+    const tick = `${focus}-${step}`;
 
-    // Node and edge states per stage. Lock is the last tick, so it reads as the finished run.
+    // Node and edge states transform one by one across stages and across the three agents.
     const src: State = stage === 1 ? "run" : stage > 1 ? "done" : "idle";
     const cli: State = finished ? "done" : "run";
-    const agent: State = stage === 2 ? "run" : finished ? "done" : stage === 0 ? "run" : "idle";
-    const lock: State = finished ? "done" : "idle";
+    const lock: State = finished ? "done" : stage === 3 ? "run" : "idle";
     const eFetch: State = stage === 1 ? "run" : stage > 1 ? "done" : "idle";
-    const eAgent: State = stage === 0 || stage === 2 ? "run" : finished ? "done" : "idle";
-    const eLock: State = finished ? "run" : "idle";
+    const eLock: State = finished ? "done" : stage === 3 ? "run" : "idle";
 
-    const log = [
-        <>
-            detect <span className="text-code-foreground">claude cursor copilot</span> · {agents} supported
-        </>,
-        <>
-            fetch {repo}/.agents/skills/<span style={{ color: SKY }}>{name}/</span> · {nFiles} file{nFiles === 1 ? "" : "s"}
-        </>,
-        <>
-            write <span style={{ color: SKY }}>{name}/</span> → {TARGETS.length} agent folders
-        </>,
-        <>
-            <span className="text-primary">✓</span> added <span style={{ color: SKY }}>{name}</span> to {TARGETS.length} agents · skills-lock.json updated
-        </>,
-    ];
+    const agentState = (i: number): State => {
+        if (stage === 0) return i === activeAgent ? "run" : i < activeAgent ? "seen" : "idle";
+        if (stage === 1) return "seen";
+        if (stage === 2) return i === activeAgent ? "run" : i < activeAgent ? "done" : "seen";
+        return "done";
+    };
+
+    const edgeAgentState = (i: number): State => {
+        if (stage === 0) return i === activeAgent ? "run" : i < activeAgent ? "seen" : "idle";
+        if (stage === 1) return "idle";
+        if (stage === 2) return i === activeAgent ? "run" : i < activeAgent ? "done" : "idle";
+        return "done";
+    };
+
+    const logLine = (() => {
+        if (stage === 0) {
+            return (
+                <>
+                    detect{" "}
+                    {TARGETS.map(([id], i) => (
+                        <React.Fragment key={id}>
+                            {i > 0 && " "}
+                            <span
+                                className={`transition-colors duration-300 ${
+                                    i === activeAgent ? "text-code-foreground" : i < activeAgent ? "text-code-foreground/75" : "text-code-muted/45"
+                                }`}
+                            >
+                                {id}
+                            </span>
+                        </React.Fragment>
+                    ))}{" "}
+                    · {agents} supported
+                </>
+            );
+        }
+        if (stage === 1) {
+            return (
+                <>
+                    fetch {repo}/.agents/skills/<span style={{ color: SKY }}>{name}/</span> · {nFiles} file{nFiles === 1 ? "" : "s"}
+                </>
+            );
+        }
+        if (stage === 2) {
+            const target = TARGETS[activeAgent] ?? TARGETS[0];
+            return (
+                <>
+                    write <span style={{ color: SKY }}>{name}/</span> → <span className="text-code-foreground">{target[1]}</span> ({activeAgent + 1}/{TARGETS.length})
+                </>
+            );
+        }
+        if (!finished) {
+            return (
+                <>
+                    record <span style={{ color: SKY }}>{name}</span> → <span className="text-code-foreground">skills-lock.json</span>
+                </>
+            );
+        }
+        return (
+            <>
+                <span className="text-primary">✓</span> added <span style={{ color: SKY }}>{name}</span> to {TARGETS.length} agents · skills-lock.json updated
+            </>
+        );
+    })();
+    const logKey = `${focus}-${stage}-${stage === 2 ? activeAgent : finished ? "done" : ""}`;
 
     return (
         <figure
@@ -213,11 +328,11 @@ export default function InstallGraph({
             <div className="relative px-3 pt-3 bg-[radial-gradient(circle,var(--color-code-border)_1px,transparent_1px)] bg-size-[16px_16px]">
                 <svg viewBox="0 0 600 300" className="block w-full h-auto font-mono" role="img" aria-hidden>
                     {/* edges under nodes */}
-                    <Edge d={W_FETCH} state={eFetch} tick={tick} />
+                    <Edge d={W_FETCH} state={eFetch} tick={tick} durationMs={currentStep.ms} />
                     {TARGETS.map((_, i) => (
-                        <Edge key={i} d={wAgent(i)} state={eAgent} tick={tick} />
+                        <Edge key={i} d={wAgent(i)} state={edgeAgentState(i)} tick={tick} durationMs={currentStep.ms} />
                     ))}
-                    <Edge d={W_LOCK} state={eLock} tick={tick} />
+                    <Edge d={W_LOCK} state={eLock} tick={tick} durationMs={currentStep.ms} />
 
                     {/* edge labels */}
                     <text x={(SRC.x + SRC.w + CLI.x) / 2} y={mid(SRC) - 6} textAnchor="middle" fontSize={7} className="fill-code-muted" letterSpacing="0.1em">
@@ -256,7 +371,7 @@ export default function InstallGraph({
                             const past = i < stage || finished;
                             return (
                                 <g key={s}>
-                                    <rect x={x} y={CLI.y + 44} width={cw} height={14} fill={on && !finished ? SKY : past ? "hsl(var(--primary) / 0.18)" : "none"} className="stroke-code-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                                    <rect x={x} y={CLI.y + 44} width={cw} height={14} fill={on && !finished ? SKY : past ? "hsl(var(--primary) / 0.18)" : "none"} className="stroke-code-border transition-colors duration-300" strokeWidth={1} vectorEffect="non-scaling-stroke" />
                                     <text x={x + cw / 2} y={CLI.y + 53.5} textAnchor="middle" fontSize={6.5} className={on && !finished ? "fill-code" : past ? "" : "fill-code-muted"} fill={past && !(on && !finished) ? EMERALD : undefined}>
                                         {String(i + 1).padStart(2, "0")}
                                     </text>
@@ -284,9 +399,9 @@ export default function InstallGraph({
                     {/* agents */}
                     {TARGETS.map(([id, dir], i) => {
                         const box = { x: AG_X, y: AG_Y[i], w: AG_W, h: AG_H };
-                        const written = stage >= 2;
+                        const written = stage > 2 || (stage === 2 && i <= activeAgent);
                         return (
-                            <Node key={id} box={box} tag={`AGENT ${String(i + 1).padStart(2, "0")}`} state={agent}>
+                            <Node key={id} box={box} tag={`AGENT ${String(i + 1).padStart(2, "0")}`} state={agentState(i)}>
                                 <Logo agent={marks.get(id)} x={box.x + 8} y={box.y + 21} size={11} id={`${uid}-lg-${id}`} />
                                 <text x={box.x + 24} y={box.y + 30} fontSize={10} className="fill-code-foreground" fontWeight={700}>
                                     {id}
@@ -297,7 +412,7 @@ export default function InstallGraph({
                                 <text x={box.x + 8} y={box.y + 44} fontSize={8} className="fill-code-muted">
                                     {dir}
                                 </text>
-                                <text x={box.x + 8} y={box.y + 57} fontSize={8.5} fill={written ? SKY : undefined} className={written ? undefined : "fill-code-muted"} opacity={written ? 1 : 0.5}>
+                                <text x={box.x + 8} y={box.y + 57} fontSize={8.5} fill={written ? SKY : undefined} className={`transition-opacity duration-500 ${written ? "" : "fill-code-muted"}`} opacity={written ? 1 : 0.5}>
                                     {written ? fit(`${name}/`, 27) : "…"}
                                 </text>
                             </Node>
@@ -313,8 +428,8 @@ export default function InstallGraph({
                 {/* log line narrating the current stage */}
                 <div className="flex items-center gap-2 h-9 -mx-3 px-4 border-t border-dashed border-code-border text-[11px] text-code-muted bg-code/80 overflow-hidden whitespace-nowrap">
                     <span className="shrink-0 tabular-nums text-code-muted/60">[{String(stage + 1).padStart(2, "0")}/04]</span>
-                    <span key={tick} className="truncate animate-[term-line_0.2s_ease-out_both] motion-reduce:animate-none">
-                        {log[stage]}
+                    <span key={logKey} className="truncate animate-[term-line_0.25s_ease-out_both] motion-reduce:animate-none">
+                        {logLine}
                     </span>
                     {!finished && <span aria-hidden className="inline-block w-[0.55em] h-[1.05em] bg-code-foreground/70 animate-pulse shrink-0" />}
                 </div>

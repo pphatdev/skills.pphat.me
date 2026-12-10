@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Brackets } from "../Brackets";
-import InstallGraph, { STAGES, type AgentMark } from "./InstallGraph";
+import InstallGraph, { STEPS, type AgentMark } from "./InstallGraph";
 import { CopyButton } from "../CopyCommand";
 import { TechField } from "../home/TechField";
 import type { Skill } from "@/lib/skills";
@@ -13,8 +13,6 @@ import registryPkg from "@pphatdev/registry/package.json";
 type Pkg = "npm" | "pnpm" | "bun";
 const RUNNER: Record<Pkg, string> = { npm: "npx", pnpm: "pnpm dlx", bun: "bunx" };
 const REPO = "pphatdev/skills";
-/** One install stage per tick; a skill takes four ticks (detect → fetch → write → lock). */
-const TICK_MS = 900;
 type Specimen = Pick<Skill, "name" | "description" | "invocable" | "files" | "category">;
 
 /**
@@ -36,16 +34,16 @@ export default function SkillsHero({ total, categories, files, agents, specimens
         return () => mq.removeEventListener("change", sync);
     }, []);
 
+    const focus = specimens.length ? Math.floor(tick / STEPS.length) % specimens.length : 0;
+    // Reduced motion shows the finished run, so the whole session reads at once.
+    const step = still ? STEPS.length - 1 : tick % STEPS.length;
+    const pick = (i: number) => setTick(i * STEPS.length);
+
     useEffect(() => {
         if (paused || still || !specimens.length) return;
-        const t = setInterval(() => setTick(n => n + 1), TICK_MS);
-        return () => clearInterval(t);
-    }, [paused, still, specimens.length]);
-
-    const focus = specimens.length ? Math.floor(tick / STAGES.length) % specimens.length : 0;
-    // Reduced motion shows the finished run, so the whole session reads at once.
-    const stage = still ? STAGES.length - 1 : tick % STAGES.length;
-    const pick = (i: number) => setTick(i * STAGES.length);
+        const t = setTimeout(() => setTick(n => n + 1), STEPS[step].ms);
+        return () => clearTimeout(t);
+    }, [paused, still, specimens.length, tick, step]);
 
     const installCmd = `${RUNNER[pkg]} pphat add skill ${REPO}`;
 
@@ -162,7 +160,7 @@ export default function SkillsHero({ total, categories, files, agents, specimens
                                 specimens={specimens}
                                 agentMarks={agentMarks}
                                 focus={focus}
-                                stage={stage}
+                                step={step}
                                 onPick={pick}
                                 onHover={setPaused}
                             />
