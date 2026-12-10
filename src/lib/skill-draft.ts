@@ -1,5 +1,6 @@
 import { SKILL_CATEGORIES, SKILLS_REPO, parseFrontmatter, type SkillCategory } from "./skills";
 import type { ZipEntry } from "./zip";
+import { skillFiles } from "./skill-files";
 
 /**
  * Builds a SKILL.md from the submit form, in the same shape as the files in
@@ -239,7 +240,10 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
     const tree = (await get(`${api}/git/trees/${encodeURIComponent(branch)}?recursive=1`)) as { tree: { path: string; type: string }[]; truncated?: boolean };
     const blobs = tree.tree.filter(t => t.type === "blob").map(t => t.path);
     const prefix = ref.path ? `${ref.path}/` : "";
-    const found = blobs.filter(p => (p === `${prefix}SKILL.md` || (p.startsWith(prefix) && p.endsWith("/SKILL.md"))) && !p.split("/").some(s => s === "node_modules")).slice(0, SCAN_MAX);
+    const all = blobs.filter(p => (p === `${prefix}SKILL.md` || (p.startsWith(prefix) && p.endsWith("/SKILL.md"))) && !p.split("/").some(s => s === "node_modules"));
+    // Every skill folder, even past SCAN_MAX, so a parent skill never counts a child's files.
+    const skillDirs = all.map(p => p.replace(/\/?SKILL\.md$/, ""));
+    const found = all.slice(0, SCAN_MAX);
     const raw = `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${encodeURIComponent(branch)}`;
 
     const skills = await Promise.all(
@@ -249,7 +253,7 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
             const res = await fetch(`${raw}/${path.split("/").map(encodeURIComponent).join("/")}`);
             const md = res.ok ? await res.text() : "";
             const fm = parseFrontmatter(md);
-            const paths = blobs.filter(b => (dir ? b.startsWith(`${dir}/`) : !b.includes("/"))).map(b => (dir ? b.slice(dir.length + 1) : b));
+            const paths = skillFiles(blobs, dir, skillDirs);
             return { path, dir, folder, name: fm.name || folder, description: fm.description ?? "", files: paths.length, paths, md };
         })
     );
