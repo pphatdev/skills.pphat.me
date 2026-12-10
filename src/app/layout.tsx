@@ -18,6 +18,10 @@ const bitcount = Bitcount_Grid_Double({
     subsets: ["latin"],
     weight: ["400"],
     variable: "--font-display",
+    // next/font has no metrics for this pixel face, so it can't size a fallback (it warns
+    // on every build). Opt out and fall back to a monospace, the closest shape.
+    adjustFontFallback: false,
+    fallback: ["ui-monospace", "monospace"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
