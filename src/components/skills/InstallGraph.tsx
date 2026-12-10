@@ -49,9 +49,10 @@ function Node({ box, tag, state, children }: { box: { x: number; y: number; w: n
     const stroke = state === "run" ? SKY : state === "done" ? EMERALD : undefined;
     return (
         <g className="transition-opacity duration-300" opacity={state === "idle" ? 0.55 : 1}>
-            <rect x={box.x} y={box.y} width={box.w} height={box.h} className="fill-code stroke-code-border" style={stroke ? { stroke } : undefined} strokeWidth={1} shapeRendering="crispEdges" />
-            <rect x={box.x} y={box.y} width={box.w} height={14} className="fill-code-header" shapeRendering="crispEdges" />
-            <line x1={box.x} x2={box.x + box.w} y1={box.y + 14} y2={box.y + 14} className="stroke-code-border" shapeRendering="crispEdges" />
+            {/* fills first, outline last, so the header never covers the top edge */}
+            <rect x={box.x} y={box.y} width={box.w} height={box.h} className="fill-code" />
+            <rect x={box.x} y={box.y} width={box.w} height={14} className="fill-code-header" />
+            <line x1={box.x} x2={box.x + box.w} y1={box.y + 14} y2={box.y + 14} className="stroke-code-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
             <text x={box.x + 6} y={box.y + 10} className="fill-code-muted" fontSize={7} letterSpacing="0.15em">
                 {tag}
             </text>
@@ -72,6 +73,7 @@ function Node({ box, tag, state, children }: { box: { x: number; y: number; w: n
                 />
             )}
             {children}
+            <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="none" className="stroke-code-border" style={stroke ? { stroke } : undefined} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         </g>
     );
 }
@@ -254,7 +256,7 @@ export default function InstallGraph({
                             const past = i < stage || finished;
                             return (
                                 <g key={s}>
-                                    <rect x={x} y={CLI.y + 44} width={cw} height={14} fill={on && !finished ? SKY : past ? "hsl(var(--primary) / 0.18)" : "none"} className="stroke-code-border" strokeWidth={0.75} shapeRendering="crispEdges" />
+                                    <rect x={x} y={CLI.y + 44} width={cw} height={14} fill={on && !finished ? SKY : past ? "hsl(var(--primary) / 0.18)" : "none"} className="stroke-code-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
                                     <text x={x + cw / 2} y={CLI.y + 53.5} textAnchor="middle" fontSize={6.5} className={on && !finished ? "fill-code" : past ? "" : "fill-code-muted"} fill={past && !(on && !finished) ? EMERALD : undefined}>
                                         {String(i + 1).padStart(2, "0")}
                                     </text>

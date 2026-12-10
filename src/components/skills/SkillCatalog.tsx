@@ -79,6 +79,9 @@ export default function SkillCatalog({ skills, agents }: { skills: Skill[]; agen
                         <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
                             Tick the skills you want and pick your agents. The command below builds itself, ready to paste.
                         </p>
+                        <Link href="/submit" className="self-start inline-flex items-center gap-2 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors">
+                            <span className="text-primary">+</span> submit a skill →
+                        </Link>
                     </div>
                     <dl className="relative grid grid-cols-3 border border-border bg-card/40 font-mono shrink-0">
                         <Brackets size={8} inset={-1} />

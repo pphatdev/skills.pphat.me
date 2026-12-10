@@ -52,3 +52,35 @@ export default function SkillMarquee({ skills, reverse = false, id, className = 
         </div>
     );
 }
+
+/** Each half of a vertical track repeats until it's at least this many items (taller than the screen). */
+const MIN_ITEMS_Y = 24;
+
+/**
+ * A vertical strip of skill names set as vertical text, scrolling up (or down with
+ * `reverse`). Sits in a side gutter, sticky to the viewport, so it runs beside long pages.
+ * Purely decorative: no pointer events, no links, hidden from assistive tech.
+ */
+export function SkillColumn({ skills, reverse = false, className = "" }: { skills: Item[]; reverse?: boolean; className?: string }) {
+    if (!skills.length) return null;
+    const half: Item[] = [...skills];
+    while (half.length < MIN_ITEMS_Y) half.push(...skills);
+    return (
+        <div aria-hidden className={`absolute inset-y-0 w-20 pointer-events-none select-none ${className}`}>
+            <div className="sticky top-0 h-svh overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]">
+                <ul className="marquee-track-y flex flex-col items-center" style={{ animation: `marquee-y ${half.length * 26}s linear infinite${reverse ? " reverse" : ""}` }}>
+                    {[...half, ...half].map((s, i) => (
+                        <li key={i} className="flex flex-col items-center">
+                            {/* hairline segment joining this name to the previous one: one unbroken line down the column */}
+                            <span className="w-px h-6 bg-border" />
+                            <span className="block py-2 [writing-mode:vertical-rl] rotate-180 font-mono font-bold text-7xl leading-none tracking-tight uppercase text-muted-foreground/35 whitespace-nowrap">
+                                <span className="text-primary/50">{s.invocable ? "/" : "./"}</span>
+                                {` ${s.name}`}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </div>
+    );
+}

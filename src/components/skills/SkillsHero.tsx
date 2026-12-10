@@ -50,7 +50,7 @@ export default function SkillsHero({ total, categories, files, agents, specimens
     const installCmd = `${RUNNER[pkg]} pphat add skill ${REPO}`;
 
     return (
-        <section id="hero" className="isolate relative flex flex-col md:min-h-[calc(100svh-6rem)] dock:-mt-24 dock:min-h-svh border-b border-border/60 overflow-hidden">
+        <section id="hero" className="isolate relative flex flex-col md:min-h-[calc(100svh-6rem)] dock:min-h-svh border-b border-border/60 overflow-hidden">
             {/* blueprint backdrop: grid, cursor crosshair readout and edge rulers */}
             <div aria-hidden className="absolute inset-0 -z-10">
                 <TechField className="mask-[linear-gradient(to_bottom,black_65%,transparent)]" />

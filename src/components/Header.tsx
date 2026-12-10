@@ -10,8 +10,7 @@ import { Brackets } from "./Brackets";
 
 const links: { label: string; href: string; exact?: boolean }[] = [
     { label: "Skill", href: "/", exact: true },
-    { label: "Catalog", href: "/#catalog" },
-    { label: "Agent", href: "/#targets" },
+    { label: "Submit", href: "/submit" },
     { label: "Doc", href: "https://registry.pphat.me/docs/skills/overview" },
     { label: "Registry", href: "https://registry.pphat.me" },
 ];
