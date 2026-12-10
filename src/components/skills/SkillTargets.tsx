@@ -31,7 +31,7 @@ export default async function SkillTargets() {
 
     return (
         <section id="targets" className="relative py-16 sm:py-20">
-            <SideRulers edges="top" />
+            <SideRulers edges="top" scroll reverse />
             <div className="container mx-auto max-w-6xl px-4 sm:px-6 flex flex-col gap-10">
                 <div className="flex flex-col gap-3 max-w-xl">
                     <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
