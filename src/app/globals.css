@@ -194,7 +194,33 @@
     to { transform: translateY(-50%); }
 }
 
+/* Page-load transform (template.tsx): the sheet plots in top-down and settles.
+   Fill mode is `backwards`, so no transform/clip-path lingers once it ends: a lingering
+   transform would turn this wrapper into the containing block for fixed descendants. */
+@keyframes page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.995);
+        clip-path: inset(0 0 100% 0);
+        filter: blur(3px);
+    }
+    60% { filter: blur(0); }
+    to {
+        opacity: 1;
+        transform: none;
+        clip-path: inset(0 0 0 0);
+        filter: none;
+    }
+}
+
+.page-enter {
+    animation: page-enter 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.05s backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .page-enter {
+        animation: none;
+    }
     .marquee-track-y {
         animation: none !important;
     }
