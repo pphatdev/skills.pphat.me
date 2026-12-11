@@ -129,6 +129,12 @@
     to { translate: 0 0; opacity: 1; }
 }
 
+/* The right dock slides in from the right, mirroring the main rail */
+@keyframes dock-enter-right {
+    from { translate: 160px 0; opacity: 0; }
+    to { translate: 0 0; opacity: 1; }
+}
+
 /* Registry flow: packet travelling along a beam */
 @keyframes flow-y {
     0% { top: 0%; opacity: 0; }

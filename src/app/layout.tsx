@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { FONT_VARIABLES } from "./fonts";
 import Header from "@/components/Header";
+import RightDock from "@/components/RightDock";
 import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <ThemeProvider>
                     <div className="fixed inset-0 pointer-events-none -z-20 h-full w-full bg-[linear-gradient(to_bottom,transparent_0%,hsl(var(--background))_90%),radial-gradient(ellipse_at_center,transparent_50%,hsl(var(--primary)/0.05)_100%)]"></div>
                     <Header />
+                    <RightDock />
                     <div className="flex-1 flex flex-col relative pt-20 md:pt-24 dock:pt-0">{children}</div>
                     <Footer />
                     <ScrollToTop />
