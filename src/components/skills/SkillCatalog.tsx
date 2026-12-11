@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Brackets } from "../Brackets";
 import { CopyButton } from "../CopyCommand";
+import { CLI, PKGS, SETUP_CMD, type Pkg } from "@/lib/install";
 import { SideRulers } from "../home/SideRulers";
 import Link from "next/link";
 import { SKILL_CATEGORIES, skillPath, type Skill, type SkillCategory } from "@/lib/skills";
@@ -11,9 +12,7 @@ import { authorPath, avatarUrl } from "@/lib/authors";
 /** Skill name → its author's login and whether the credit is verified. */
 export type Owners = Record<string, { login: string; verified: boolean }>;
 
-type Pkg = "npm" | "pnpm" | "bun";
 type Filter = "all" | SkillCategory;
-const RUNNER: Record<Pkg, string> = { npm: "npx", pnpm: "pnpm dlx", bun: "bunx" };
 const REPO = "pphatdev/skills";
 
 const pad = (n: number, w = 3) => String(n).padStart(w, "0");
@@ -23,7 +22,7 @@ const pad = (n: number, w = 3) => String(n).padStart(w, "0");
  * interactive picker, a selection pins `--skill`, and chosen agents add `-a`.
  */
 export function buildCommand(pkg: Pkg, picked: string[], agents: string[]) {
-    const parts = [`${RUNNER[pkg]} pphat add skill ${REPO}`];
+    const parts = [`${CLI[pkg]} add skill ${REPO}`];
     if (picked.length) parts.push(`--skill ${picked.join(" ")}`);
     if (agents.length) parts.push(`-a ${agents.join(" ")}`);
     if (picked.length && agents.length) parts.push("-y");
@@ -239,7 +238,7 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
                                 {!targets.length && <span className="flex items-center px-3 h-9 border-l border-code-border normal-case tracking-normal shrink-0">auto-detect</span>}
                             </div>
                             <div className="flex">
-                                {(Object.keys(RUNNER) as Pkg[]).map(p => (
+                                {PKGS.map(p => (
                                     <button
                                         key={p}
                                         onClick={() => setPkg(p)}
@@ -250,6 +249,12 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
                                     </button>
                                 ))}
                             </div>
+                        </div>
+                        <div className="flex items-center gap-3 min-h-10 py-1.5 pl-4 pr-1.5 text-xs sm:text-sm border-b border-dashed border-code-border text-code-muted">
+                            <span className="select-none">$</span>
+                            <code className="flex-1 min-w-0 break-all select-all">{SETUP_CMD[pkg]}</code>
+                            <span className="hidden sm:inline text-[10px] uppercase tracking-widest select-none">once</span>
+                            <CopyButton text={SETUP_CMD[pkg]} label={`Copy: ${SETUP_CMD[pkg]}`} className="w-9! h-9!" />
                         </div>
                         <div className="flex items-center gap-3 min-h-12 py-2 pl-4 pr-1.5 text-xs sm:text-sm">
                             <span className="text-code-muted select-none">$</span>

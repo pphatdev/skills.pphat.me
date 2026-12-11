@@ -5,13 +5,12 @@ import Link from "next/link";
 import { Brackets } from "../Brackets";
 import InstallGraph, { STEPS, type AgentMark } from "./InstallGraph";
 import { CopyButton } from "../CopyCommand";
+import { CLI, PKGS, SETUP_CMD, type Pkg } from "@/lib/install";
 import { TechField } from "../home/TechField";
 import type { Skill } from "@/lib/skills";
 import { REGISTRY_URL } from "@/lib/site";
 import registryPkg from "@pphatdev/registry/package.json";
 
-type Pkg = "npm" | "pnpm" | "bun";
-const RUNNER: Record<Pkg, string> = { npm: "npx", pnpm: "pnpm dlx", bun: "bunx" };
 const REPO = "pphatdev/skills";
 type Specimen = Pick<Skill, "name" | "description" | "invocable" | "files" | "category">;
 
@@ -45,7 +44,8 @@ export default function SkillsHero({ total, categories, files, agents, specimens
         return () => clearTimeout(t);
     }, [paused, still, specimens.length, tick, step]);
 
-    const installCmd = `${RUNNER[pkg]} pphat add skill ${REPO}`;
+    const setupCmd = SETUP_CMD[pkg];
+    const installCmd = `${CLI[pkg]} add skill ${REPO}`;
 
     return (
         <section id="hero" className="isolate relative flex flex-col md:min-h-[calc(100svh-6rem)] dock:min-h-svh border-b border-border/60 overflow-hidden">
@@ -133,7 +133,7 @@ export default function SkillsHero({ total, categories, files, agents, specimens
                                 <div className="flex items-stretch h-8 border-b border-code-border text-[10px] uppercase tracking-widest text-code-muted">
                                     <span className="flex items-center px-3">install</span>
                                     <div className="ml-auto flex">
-                                        {(Object.keys(RUNNER) as Pkg[]).map(p => (
+                                        {PKGS.map(p => (
                                             <button
                                                 key={p}
                                                 onClick={() => setPkg(p)}
@@ -145,6 +145,14 @@ export default function SkillsHero({ total, categories, files, agents, specimens
                                         ))}
                                     </div>
                                 </div>
+                                <div className="flex items-center gap-3 h-11 pl-4 pr-1.5 text-xs sm:text-sm border-b border-dashed border-code-border text-code-muted">
+                                    <span className="select-none">$</span>
+                                    <code className="flex-1 truncate select-all" title={setupCmd}>
+                                        {setupCmd}
+                                    </code>
+                                    <span className="hidden sm:inline text-[10px] uppercase tracking-widest select-none">once</span>
+                                    <CopyButton text={setupCmd} label={`Copy: ${setupCmd}`} className="w-9! h-9!" />
+                                </div>
                                 <div className="flex items-center gap-3 h-12 pl-4 pr-1.5 text-xs sm:text-sm">
                                     <span className="text-code-muted select-none">$</span>
                                     <code className="flex-1 truncate select-all">{installCmd}</code>
@@ -153,7 +161,7 @@ export default function SkillsHero({ total, categories, files, agents, specimens
                             </div>
                             {/* ---------- fig. 1: the install as a live graph ---------- */}
                             <InstallGraph
-                                runner={RUNNER[pkg]}
+                                command={CLI[pkg]}
                                 repo={REPO}
                                 total={total}
                                 agents={agents}
