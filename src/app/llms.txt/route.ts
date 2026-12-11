@@ -22,6 +22,7 @@ export async function GET() {
         "",
         "## Optional",
         "",
+        `- [Explore skills.sh](${SITE_URL}/explore): the most installed skills from other repos on skills.sh; install one with \`${CLI.npm} add skill <owner>/<repo> --skill <name>\``,
         `- [Source repository](https://github.com/${SKILLS_REPO})`,
         "",
     ];

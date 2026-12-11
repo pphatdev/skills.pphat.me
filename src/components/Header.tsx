@@ -11,6 +11,7 @@ import { Brackets } from "./Brackets";
 /** `dockHidden`: left off the rail on docked screens, where the right dock (RightDock) has it. */
 const links: { label: string; href: string; exact?: boolean; dockHidden?: boolean }[] = [
     { label: "Skill", href: "/", exact: true },
+    { label: "Explore", href: "/explore" },
     { label: "Doc", href: "https://registry.pphat.me/docs/skills/overview" },
     { label: "Registry", href: "https://registry.pphat.me" },
     { label: "Submit", href: "/submit", dockHidden: true },

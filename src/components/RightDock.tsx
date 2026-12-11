@@ -4,10 +4,10 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Indices carry on from the main rail (01 skill, 02 doc, 03 registry). */
+/** Indices carry on from the main rail (01 skill, 02 explore, 03 doc, 04 registry). */
 const LINKS = [
-    { label: "Submit", href: "/submit", index: "04" },
-    { label: "Policy", href: "/policy", index: "05" },
+    { label: "Submit", href: "/submit", index: "05" },
+    { label: "Policy", href: "/policy", index: "06" },
 ];
 
 /**
