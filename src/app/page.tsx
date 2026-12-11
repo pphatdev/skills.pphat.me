@@ -13,7 +13,7 @@ const HERO_SPECIMENS = 6;
 
 export async function generateMetadata(): Promise<Metadata> {
     const count = (await getSkills()).length;
-    const description = `${count ? `${count} ` : ""}free AI agent skills (SKILL.md) for planning, debugging, testing, docs and security. Install them into Claude Code, Cursor, GitHub Copilot, Codex and ${SKILL_AGENTS.length - 4} more agents with one command: npx pphat add skill pphatdev/skills.`;
+    const description = `${count ? `${count} ` : ""}free AI agent skills (SKILL.md) for planning, debugging, testing, docs and security. Install them into Claude Code, Cursor, GitHub Copilot, Codex and ${SKILL_AGENTS.length - 4} more agents with the @pphatdev/registry CLI: pphat add skill pphatdev/skills.`;
     return {
         title: { absolute: "Agent Skills: SKILL.md playbooks for Claude Code, Cursor & Copilot" },
         description,

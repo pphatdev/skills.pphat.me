@@ -34,14 +34,32 @@ export function CopyButton({ text, label = "Copy", className = "" }: { text: str
     );
 }
 
-/** Dark one-line `$ command` box with a copy button. */
-export function CopyCommand({ command, tag }: { command: string; tag?: string }) {
+/**
+ * Dark `$ command` box with a copy button. `setup` adds a dimmed first row marked "once"
+ * (e.g. installing the CLI), with its own copy button.
+ */
+export function CopyCommand({ command, tag, setup, className = "" }: { command: string; tag?: string; setup?: string; className?: string }) {
+    const row = "flex items-center gap-2 h-10 pl-3 pr-1";
     return (
-        <div className="dark flex items-center gap-2 h-10 pl-3 pr-1 border border-code-border bg-code text-code-foreground font-mono text-[11px] sm:text-xs">
-            <span className="text-code-muted select-none">$</span>
-            <code className="flex-1 min-w-0 truncate select-all">{command}</code>
-            {tag && <span className="hidden sm:inline text-[9px] uppercase tracking-widest text-code-muted">{tag}</span>}
-            <CopyButton text={command} label={`Copy: ${command}`} />
+        <div className={`dark border border-code-border bg-code text-code-foreground font-mono text-[11px] sm:text-xs ${className}`}>
+            {setup && (
+                <div className={`${row} border-b border-dashed border-code-border text-code-muted`}>
+                    <span className="select-none">$</span>
+                    <code className="flex-1 min-w-0 truncate select-all" title={setup}>
+                        {setup}
+                    </code>
+                    <span className="hidden sm:inline text-[9px] uppercase tracking-widest">once</span>
+                    <CopyButton text={setup} label={`Copy: ${setup}`} />
+                </div>
+            )}
+            <div className={row}>
+                <span className="text-code-muted select-none">$</span>
+                <code className="flex-1 min-w-0 truncate select-all" title={command}>
+                    {command}
+                </code>
+                {tag && <span className="hidden sm:inline text-[9px] uppercase tracking-widest text-code-muted">{tag}</span>}
+                <CopyButton text={command} label={`Copy: ${command}`} />
+            </div>
         </div>
     );
 }

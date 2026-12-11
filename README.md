@@ -3,8 +3,11 @@
 The catalog site for [`pphatdev/skills`](https://github.com/pphatdev/skills): SKILL.md playbooks for AI coding agents, installed with the [`@pphatdev/registry`](https://www.npmjs.com/package/@pphatdev/registry) CLI.
 
 ```bash
+npm install -g @pphatdev/registry@latest   # once: the CLI ships as `pphat`
 npx pphat add skill pphatdev/skills
 ```
+
+There's no npm package named `pphat`, so `npx pphat` needs the global install first. For a one-off run without it: `npx -p @pphatdev/registry@latest pphat add skill pphatdev/skills`.
 
 Moved out of [registry.pphat.me](https://registry.pphat.me), which now redirects `/skills` here and keeps the CLI docs (`/docs/skills/*`).
 

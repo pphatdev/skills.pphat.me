@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Brackets } from "./Brackets";
 import { GithubIcon } from "./icons/github";
 import registryPkg from "@pphatdev/registry/package.json";
 import { BrandWordmark } from "./BrandMark";
 import { SideRulers } from "./home/SideRulers";
+import { CopyCommand } from "./CopyCommand";
+import { CLI, SETUP_CMD } from "@/lib/install";
 
 const VERSION = registryPkg.version;
-const INIT_CMD = "npx pphat add skill pphatdev/skills";
+const INIT_CMD = `${CLI.npm} add skill pphatdev/skills`;
 
 type FooterLink = { label: string; href: string; external?: boolean; note?: string };
 
@@ -56,18 +57,6 @@ const Arrow = ({ external }: { external?: boolean }) => (
  * outlined wordmark.
  */
 export default function Footer() {
-    const [copied, setCopied] = useState(false);
-
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(INIT_CMD);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        } catch {
-            /* clipboard unavailable */
-        }
-    };
-
     return (
         <footer id="footer" className="relative w-full mt-12 border-t border-border/60 overflow-hidden">
             <SideRulers edges="top" scroll />
@@ -78,26 +67,8 @@ export default function Footer() {
                         <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
                             <span className="text-primary">{"//"}</span> eof
                         </span>
-                        <p className="text-3xl sm:text-4xl font-display font-normal uppercase leading-[1.1] text-foreground">Add every skill with one command.</p>
-                        <div className="flex items-center gap-2 h-10 max-w-sm border border-border bg-code pl-3 pr-1 font-mono text-xs text-code-foreground">
-                            <span className="text-code-muted select-none">$</span>
-                            <code className="flex-1 truncate select-all">{INIT_CMD}</code>
-                            <button
-                                onClick={copy}
-                                className="flex items-center justify-center w-8 h-8 text-code-muted hover:text-code-foreground transition-colors cursor-pointer"
-                                title="Copy command"
-                                aria-label={`Copy: ${INIT_CMD}`}
-                            >
-                                {copied ? (
-                                    <span className="text-[9px] font-bold">OK</span>
-                                ) : (
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                                    </svg>
-                                )}
-                            </button>
-                        </div>
+                        <p className="text-3xl sm:text-4xl font-display font-normal uppercase leading-[1.1] text-foreground">Install the CLI, then add every skill.</p>
+                        <CopyCommand setup={SETUP_CMD.npm} command={INIT_CMD} className="w-full max-w-md" />
                     </div>
 
                     <div className="flex gap-2 font-mono text-xs">

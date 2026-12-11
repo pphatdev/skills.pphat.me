@@ -30,7 +30,7 @@ const jetbrainsMono = JetBrains_Mono({
     variable: "--font-mono",
 });
 
-const DESCRIPTION = "Free SKILL.md playbooks for AI coding agents (Claude Code, Cursor, GitHub Copilot and more), installed with one command: npx pphat add skill pphatdev/skills.";
+const DESCRIPTION = "Free SKILL.md playbooks for AI coding agents (Claude Code, Cursor, GitHub Copilot and more), installed with the @pphatdev/registry CLI: pphat add skill pphatdev/skills.";
 
 export const metadata: Metadata = {
     metadataBase: new URL(SITE_URL),

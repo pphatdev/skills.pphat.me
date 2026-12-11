@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyCommand } from "@/components/CopyCommand";
+import { CLI, SETUP_CMD } from "@/lib/install";
 import { Markdown } from "@/lib/markdown";
 import { SITE_URL } from "@/lib/site";
 import { SKILL_AGENTS, SKILLS_REPO, getSkill, getSkillBody, getSkills, skillPath } from "@/lib/skills";
@@ -46,7 +47,7 @@ export default async function SkillPage({ params }: Props) {
     const body = await getSkillBody(skill);
     // The page renders its own h1 from the title, so drop a leading H1 from the body.
     const content = body.replace(/^#\s+.+\n?/, "").trim();
-    const command = `npx pphat add skill ${SKILLS_REPO} --skill ${skill.name}`;
+    const command = `${CLI.npm} add skill ${SKILLS_REPO} --skill ${skill.name}`;
     const url = `${SITE_URL}${skillPath(skill.name)}`;
     const credit = await getCredit(skill.name);
     const ownSkill = credit.author.toLowerCase() === SKILLS_REPO.split("/")[0].toLowerCase();
@@ -114,7 +115,7 @@ export default async function SkillPage({ params }: Props) {
                     <AuthorByline name={skill.name} credit={credit} />
                     <div className="flex flex-col gap-2 pt-2">
                         <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Install</h2>
-                        <CopyCommand command={command} />
+                        <CopyCommand setup={SETUP_CMD.npm} command={command} />
                         <p className="text-xs text-muted-foreground">
                             Works with {SKILL_AGENTS.slice(0, 3).map(a => a.name).join(", ")} and {SKILL_AGENTS.length - 3} more agents. Add <code className="font-mono">-a claude</code> to pick a target.
                         </p>
