@@ -961,7 +961,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                     {apiMode && (
                         <label className="flex items-start gap-2 text-xs text-muted-foreground leading-relaxed cursor-pointer">
                             <input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} className="accent-primary mt-0.5" />
-                            <span>I wrote this skill (or have the right to submit it), and it can be published in {SKILLS_REPO}.</span>
+                            <span>I wrote this skill (or have the right to submit it), and it can be published in {SKILLS_REPO} under the MIT License.</span>
                         </label>
                     )}
                     <div className="flex flex-wrap items-stretch gap-2">

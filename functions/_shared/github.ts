@@ -115,7 +115,7 @@ export const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const BUNDLE_HEADER = "skill-bundle/1 gzip+base64";
 /** GitHub caps an issue body at 65,536 characters; leave room for the form sections. */
 export const BUNDLE_MAX = 64_000;
-export const TERMS = "I wrote this skill (or have the right to submit it), and it can be published in pphatdev/skills.";
+export const TERMS = "I wrote this skill (or have the right to submit it), and it can be published in pphatdev/skills under the MIT License.";
 
 /**
  * The issue body exactly as the [New] issue form (1-new-skill.yml) writes it, which is
