@@ -8,6 +8,7 @@ import { SideRulers } from "../home/SideRulers";
 import Link from "next/link";
 import { SKILL_CATEGORIES, skillPath, type Skill, type SkillCategory } from "@/lib/skills";
 import { SkillCounts } from "./SkillCounts";
+import { VerifiedBadge } from "../icons/verified";
 import { authorPath, avatarUrl } from "@/lib/authors";
 
 /** Skill name → its author's login and whether the credit is verified. */
@@ -46,22 +47,43 @@ const Check = ({ on }: { on: boolean }) => (
 export default function SkillCatalog({ skills, agents, owners, skillsSh = {} }: { skills: Skill[]; agents: { id: string; name: string }[]; owners: Owners; skillsSh?: Record<string, number> }) {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
+    /** Lower-cased login of the author to show, or null for everyone. */
+    const [author, setAuthor] = useState<string | null>(null);
     const [picked, setPicked] = useState<string[]>([]);
     const [targets, setTargets] = useState<string[]>([]);
     const [pkg, setPkg] = useState<Pkg>("npm");
 
-    const tabs = useMemo(
-        () => [
-            { id: "all" as Filter, count: skills.length },
-            ...SKILL_CATEGORIES.map(c => ({ id: c as Filter, count: skills.filter(s => s.category === c).length })).filter(t => t.count > 0),
-        ],
-        [skills]
-    );
+    // Everyone credited with a skill, most skills first: the author chips.
+    const authors = useMemo(() => {
+        const counts = new Map<string, { login: string; count: number }>();
+        for (const s of skills) {
+            const login = owners[s.id]?.login;
+            if (!login) continue;
+            const a = counts.get(login.toLowerCase()) ?? { login, count: 0 };
+            a.count++;
+            counts.set(login.toLowerCase(), a);
+        }
+        return [...counts.values()].sort((a, b) => b.count - a.count || a.login.localeCompare(b.login));
+    }, [skills, owners]);
+
+    // Category counts follow the chosen author.
+    const tabs = useMemo(() => {
+        const mine = skills.filter(s => !author || owners[s.id]?.login.toLowerCase() === author);
+        return [
+            { id: "all" as Filter, count: mine.length },
+            ...SKILL_CATEGORIES.map(c => ({ id: c as Filter, count: mine.filter(s => s.category === c).length })).filter(t => t.count > 0 || t.id === filter),
+        ];
+    }, [skills, owners, author, filter]);
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return skills.filter(s => (filter === "all" || s.category === filter) && (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q) || (owners[s.id]?.login.toLowerCase() ?? "").includes(q.replace(/^@/, ""))));
-    }, [skills, query, filter, owners]);
+        return skills.filter(
+            s =>
+                (filter === "all" || s.category === filter) &&
+                (!author || owners[s.id]?.login.toLowerCase() === author) &&
+                (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q) || (owners[s.id]?.login.toLowerCase() ?? "").includes(q.replace(/^@/, "")))
+        );
+    }, [skills, query, filter, author, owners]);
 
     const toggle = (list: string[], set: (v: string[]) => void, id: string) => set(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
     // Keep the command in catalog order, not click order, so it reads predictably.
@@ -142,6 +164,31 @@ export default function SkillCatalog({ skills, agents, owners, skillsSh = {} }: 
                                     <span className="tabular-nums text-[10px] opacity-60">{t.count}</span>
                                 </button>
                             ))}
+                            {/* author chips, at the far end of the row: one author's skills only (click again for everyone) */}
+                            {authors.length > 1 && (
+                                <div role="group" aria-label="Filter by author" className="ml-auto flex border-l border-border">
+                                    {authors.map(a => {
+                                        const on = author === a.login.toLowerCase();
+                                        return (
+                                            <button
+                                                key={a.login}
+                                                type="button"
+                                                onClick={() => setAuthor(on ? null : a.login.toLowerCase())}
+                                                aria-pressed={on}
+                                                title={on ? "Show every author" : `Only skills by @${a.login}`}
+                                                className={`group/author shrink-0 flex items-center gap-2 h-10 px-4 border-r last:border-r-0 border-border text-[11px] tracking-widest transition-colors cursor-pointer ${
+                                                    on ? "bg-foreground text-background font-bold" : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+                                                }`}
+                                            >
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img src={avatarUrl(a.login, 40)} alt="" width={16} height={16} loading="lazy" className={`w-4 h-4 shrink-0 border border-border transition-[filter] ${on ? "" : "grayscale group-hover/author:grayscale-0"}`} />
+                                                @{a.login}
+                                                <span className="tabular-nums text-[10px] opacity-60">{a.count}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -186,7 +233,7 @@ export default function SkillCatalog({ skills, agents, owners, skillsSh = {} }: 
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                                     <img src={avatarUrl(owners[s.id].login, 40)} alt="" width={16} height={16} loading="lazy" className="w-4 h-4 shrink-0 border border-border grayscale group-hover/owner:grayscale-0 transition-[filter]" />
                                                     <span className="truncate">@{owners[s.id].login}</span>
-                                                    {owners[s.id].verified && <span aria-label="verified" className="text-primary">✓</span>}
+                                                    {owners[s.id].verified && <VerifiedBadge verified label="verified" className="w-3.5 h-3.5" />}
                                                 </Link>
                                             )}
                                             <span aria-hidden className="text-muted-foreground/40">·</span>
