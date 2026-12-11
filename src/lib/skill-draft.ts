@@ -26,6 +26,11 @@ export type SkillDraft = {
      * When set it replaces purpose / steps / rules.
      */
     body: string | null;
+    /**
+     * Frontmatter keys the form has no field for (license, allowed-tools, metadata, ...),
+     * verbatim, so an imported skill keeps them. Written after `user-invocable`.
+     */
+    frontmatter: string;
 };
 
 export const EMPTY_DRAFT: SkillDraft = {
@@ -39,6 +44,7 @@ export const EMPTY_DRAFT: SkillDraft = {
     steps: ["", ""],
     rules: "",
     body: null,
+    frontmatter: "",
 };
 
 export const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -94,6 +100,7 @@ export function toSkillMd(d: SkillDraft): string {
         "description: >-",
         ...(description ? wrap(description) : ["Describe when an agent should load this skill."]).map(l => `  ${l}`),
         `user-invocable: ${d.invocable}`,
+        ...(d.frontmatter.trim() ? [d.frontmatter.trimEnd()] : []),
         "---",
         "",
         `# ${d.title.trim() || titleFromName(name)}`,
@@ -127,15 +134,83 @@ function issueUrl(template: string, fields: Record<string, string>): string {
 }
 
 /** [New]: the SKILL.md is pasted into the issue; the bot writes it to .agents/skills/<name>/. */
-export function newIssueUrl(d: SkillDraft): string {
+export function newIssueUrl(d: SkillDraft, md: string = toSkillMd(d)): string {
     const name = d.name || "my-skill";
-    return issueUrl("1-new-skill.yml", { title: `[New]: ${name}`, name, skill: toSkillMd(d) });
+    return issueUrl("1-new-skill.yml", { title: `[New]: ${name}`, name, skill: md });
 }
 
-/** The [New] form with no SKILL.md, for a skill too long to pass in a link. */
+/** Put in the SKILL.md field of the blank form, so the empty field says what to do. */
+export const PASTE_HINT = "<!-- Your SKILL.md is on your clipboard: select this line and paste it here (Ctrl+V / Cmd+V). -->";
+
+/**
+ * The [New] form for a skill too long to pass in a link (GitHub caps it near 8k
+ * characters). The page copies the SKILL.md first; the field holds PASTE_HINT.
+ */
 export function newIssueBlankUrl(name: string): string {
     const n = name || "my-skill";
-    return issueUrl("1-new-skill.yml", { title: `[New]: ${n}`, name: n });
+    return issueUrl("1-new-skill.yml", { title: `[New]: ${n}`, name: n, skill: PASTE_HINT });
+}
+
+/* ---------- skill-bundle ---------- */
+
+/**
+ * First line of a skill-bundle: the whole skill folder gzipped into the [New] form's
+ * SKILL.md field, for a skill too long for a prefilled link or with more files than
+ * SKILL.md. Keep it in step with `unbundle` in pphatdev/skills' scripts/submissions/bot.mjs
+ * (header, JSON shape, text files only, its LIMITS).
+ */
+export const BUNDLE_HEADER = "skill-bundle/1 gzip+base64";
+
+/** Most bundle characters /api/github/issue takes: an issue body holds 65,536 (BUNDLE_MAX in functions/_shared/github.ts). */
+export const API_BUNDLE_MAX = 64_000;
+
+export type BundleFile = { path: string; text: string };
+
+/** gzip(JSON) as base64url, which needs no escaping in a URL. */
+async function gzipBase64Url(text: string): Promise<string> {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** A [New] link carrying the skill as a bundle, plus how big it got. */
+export async function newIssueBundleUrl(name: string, files: BundleFile[]): Promise<{ url: string; field: string; rawBytes: number; packedBytes: number }> {
+    const n = name || "my-skill";
+    const json = JSON.stringify({ files });
+    const packed = await gzipBase64Url(json);
+    const field = `${BUNDLE_HEADER}\n${packed}`;
+    return {
+        url: issueUrl("1-new-skill.yml", { title: `[New]: ${n}`, name: n, skill: field }),
+        field,
+        rawBytes: new TextEncoder().encode(json).length,
+        packedBytes: packed.length,
+    };
+}
+
+/** File paths the bot accepts (its SAFE_PATH): letters, digits, `.`, `_` and `-` per segment. */
+const SAFE_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+
+/**
+ * The files of a local skill for a bundle, SKILL.md being the form's version. A file is
+ * left out, and named in `left`, when it's binary (has a NUL byte; bundles carry text)
+ * or its path has characters the bot refuses.
+ */
+export async function localBundleFiles(scan: LocalScan, found: FoundSkill, md: string): Promise<{ files: BundleFile[]; left: { path: string; why: "binary" | "path" }[] }> {
+    const files: BundleFile[] = [{ path: "SKILL.md", text: md }];
+    const left: { path: string; why: "binary" | "path" }[] = [];
+    for (const rel of found.paths) {
+        if (rel === "SKILL.md") continue;
+        if (!SAFE_PATH.test(rel)) {
+            left.push({ path: rel, why: "path" });
+            continue;
+        }
+        const bytes = new Uint8Array(await scan.files.get(found.dir ? `${found.dir}/${rel}` : rel)!.arrayBuffer());
+        if (bytes.includes(0)) left.push({ path: rel, why: "binary" });
+        else files.push({ path: rel, text: new TextDecoder().decode(bytes) });
+    }
+    return { files, left };
 }
 
 /**
@@ -166,6 +241,26 @@ export const CATEGORY_OPTIONS = SKILL_CATEGORIES;
  * A draft from an existing SKILL.md: frontmatter fields, the H1 as title, the
  * `Category:` line as category / role, and everything else kept verbatim as `body`.
  */
+/** Keys the form edits itself; every other frontmatter key is kept verbatim. */
+const FORM_KEYS = new Set(["name", "description", "user-invocable"]);
+
+/**
+ * The frontmatter minus the keys the form owns, line for line. A top-level `key:` line
+ * starts an entry; indented lines, top-level `- item` lines and blanks belong to it.
+ */
+export function otherFrontmatter(md: string): string {
+    const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (!m) return "";
+    const keep: string[] = [];
+    let skip = false;
+    for (const line of m[1].split(/\r?\n/)) {
+        const key = line.match(/^([A-Za-z][\w-]*):/)?.[1];
+        if (key) skip = FORM_KEYS.has(key);
+        if (!skip) keep.push(line);
+    }
+    return keep.join("\n").trim();
+}
+
 export function fromSkillMd(md: string, fallbackName: string): SkillDraft {
     const fm = parseFrontmatter(md);
     let rest = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
@@ -185,6 +280,7 @@ export function fromSkillMd(md: string, fallbackName: string): SkillDraft {
         category: (SKILL_CATEGORIES as readonly string[]).includes(head) ? (head as SkillCategory) : "general",
         role: line.split(/\s+-\s+/)[1]?.trim() ?? "",
         body: rest.replace(/^\s+/, "").trimEnd(),
+        frontmatter: otherFrontmatter(md),
     };
 }
 
@@ -258,6 +354,53 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
         })
     );
     return { ref: { owner: ref.owner, repo: ref.repo, branch }, skills: skills.filter(s => s.md), truncated: !!tree.truncated, raw };
+}
+
+/* ---------- import from a folder on the device ---------- */
+
+/** A folder picked from the device: its name, the skills in it, and every file by path. */
+export type LocalScan = { root: string; skills: FoundSkill[]; files: Map<string, File> };
+
+/** Files over this size are left out of a local folder (and its .zip). */
+export const LOCAL_FILE_MAX = 1_000_000;
+
+/**
+ * Find the SKILL.md files in a folder picked with `<input webkitdirectory>`, read in the
+ * browser only. Paths are made relative to the picked folder; `.git`, `node_modules` and
+ * files over LOCAL_FILE_MAX are skipped.
+ */
+export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
+    const root = picked[0]?.webkitRelativePath.split("/")[0] ?? "";
+    const files = new Map<string, File>();
+    for (const f of picked) {
+        const rel = f.webkitRelativePath.split("/").slice(1).join("/") || f.name;
+        if (rel.split("/").some(s => s === ".git" || s === "node_modules") || f.size > LOCAL_FILE_MAX) continue;
+        files.set(rel, f);
+    }
+    const blobs = [...files.keys()];
+    const all = blobs.filter(p => p === "SKILL.md" || p.endsWith("/SKILL.md"));
+    const skillDirs = all.map(p => p.replace(/\/?SKILL\.md$/, ""));
+    const skills = await Promise.all(
+        all.slice(0, SCAN_MAX).map(async (path, i) => {
+            const dir = skillDirs[i];
+            const folder = dir.split("/").pop() || root;
+            const md = await files.get(path)!.text();
+            const fm = parseFrontmatter(md);
+            const paths = skillFiles(blobs, dir, skillDirs);
+            return { path, dir, folder, name: fm.name || folder, description: fm.description ?? "", files: paths.length, paths, md };
+        })
+    );
+    return { root, skills: skills.filter(s => s.md), files };
+}
+
+/** The files of one skill from a local folder, as .zip entries under `<name>/`. */
+export async function localFiles(scan: LocalScan, found: FoundSkill, name: string): Promise<ZipEntry[]> {
+    return Promise.all(
+        found.paths.map(async rel => {
+            const file = scan.files.get(found.dir ? `${found.dir}/${rel}` : rel)!;
+            return { path: `${name}/${rel}`, data: new Uint8Array(await file.arrayBuffer()) };
+        })
+    );
 }
 
 /* ---------- bulk import ---------- */

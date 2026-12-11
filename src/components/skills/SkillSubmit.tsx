@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Brackets } from "../Brackets";
 import { CopyButton } from "../CopyCommand";
-import { SKILLS_REPO } from "@/lib/skills";
+import { SKILLS_REPO, parseFrontmatter } from "@/lib/skills";
 import { makeZip } from "@/lib/zip";
 import {
     CATEGORY_OPTIONS,
@@ -13,12 +13,17 @@ import {
     bulkFiles,
     bulkRows,
     fromSkillMd,
+    API_BUNDLE_MAX,
     IMPORT_MAX,
     SUBMISSIONS_URL,
     importIssueUrl,
+    localBundleFiles,
+    localFiles,
     newIssueBlankUrl,
+    newIssueBundleUrl,
     newIssueUrl,
     parseRepoInput,
+    scanLocalFolder,
     scanRepo,
     skillFilePath,
     titleFromName,
@@ -26,6 +31,7 @@ import {
     validate,
     type BulkRow,
     type FoundSkill,
+    type LocalScan,
     type ScanResult,
     type SkillDraft,
 } from "@/lib/skill-draft";
@@ -75,7 +81,52 @@ type Source = {
     original: string;
 };
 
-type ScanState = { status: "idle" } | { status: "loading" } | { status: "error"; error: string } | { status: "done"; scan: ScanResult };
+type ScanState =
+    | { status: "idle" }
+    | { status: "loading" }
+    | { status: "error"; error: string }
+    | { status: "done"; scan: ScanResult }
+    | { status: "local"; scan: LocalScan };
+
+/**
+ * The GitHub sign-in behind /api/github/* (Cloudflare Pages Functions). `available` is
+ * false where they don't run (next dev, a plain static host) or aren't configured.
+ * Re-checks when the sign-in window reports back through localStorage.
+ */
+function useGitHubSession() {
+    const [state, setState] = useState<{ available: boolean; login: string | null }>({ available: false, login: null });
+    const [tick, setTick] = useState(0);
+    useEffect(() => {
+        let live = true;
+        fetch("/api/github/me", { cache: "no-store" })
+            .then(r => (r.ok && r.headers.get("Content-Type")?.includes("application/json") ? r.json() : { available: false, login: null }))
+            .then((s: { available?: boolean; login?: string | null }) => live && setState({ available: !!s.available, login: s.login ?? null }))
+            .catch(() => live && setState({ available: false, login: null }));
+        return () => {
+            live = false;
+        };
+    }, [tick]);
+    useEffect(() => {
+        const onStorage = (e: StorageEvent) => e.key === "skills.pphat.me:gh-signed-in" && setTick(t => t + 1);
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, []);
+    const refresh = () => setTick(t => t + 1);
+    const signOut = () => {
+        fetch("/api/github/logout", { method: "POST" }).finally(refresh);
+    };
+    return { ...state, refresh, signOut };
+}
+
+/** A packed skill-bundle link, for the skill state named by `key`. */
+type Bundle =
+    | { key: string; url: string; field: string; rawBytes: number; packedBytes: number; files: number; left: { path: string; why: "binary" | "path" }[] }
+    | { key: string; error: true };
+
+const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
+
+/** A skill loaded from a folder on the device: the scan it came from and which skill. */
+type Local = { scan: LocalScan; found: FoundSkill; original: string };
 
 /** Save a Blob as a file. */
 function saveBlob(blob: Blob, filename: string) {
@@ -226,13 +277,37 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
 }
 
 /**
- * Import from an existing repo: paste `owner/repo` (or a GitHub link to a folder or a
- * SKILL.md), list the skills found, and load one into the form.
+ * Import an existing skill: paste `owner/repo` (or a GitHub link to a folder or a
+ * SKILL.md), or pick a folder from the device. List the skills found and load one into
+ * the form. A local folder is read in the browser only.
  */
-function ImportPanel({ taken, onImport }: { taken: string[]; onImport: (f: FoundSkill, scan: ScanResult) => void }) {
+function ImportPanel({
+    taken,
+    onImport,
+    onImportLocal,
+}: {
+    taken: string[];
+    onImport: (f: FoundSkill, scan: ScanResult) => void;
+    onImportLocal: (f: FoundSkill, scan: LocalScan) => void;
+}) {
     const [input, setInput] = useState("");
     const [state, setState] = useState<ScanState>({ status: "idle" });
     const [bulk, setBulk] = useState(false);
+    const folderInput = useRef<HTMLInputElement>(null);
+
+    const pickFolder = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const picked = [...(e.target.files ?? [])];
+        e.target.value = ""; // picking the same folder again still fires a change
+        if (!picked.length) return;
+        setState({ status: "loading" });
+        setBulk(false);
+        try {
+            const scan = await scanLocalFolder(picked);
+            setState(scan.skills.length ? { status: "local", scan } : { status: "error", error: `No SKILL.md found in ${scan.root || "that folder"}.` });
+        } catch {
+            setState({ status: "error", error: "Couldn't read that folder. Try picking it again." });
+        }
+    };
 
     const run = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -269,14 +344,34 @@ function ImportPanel({ taken, onImport }: { taken: string[]; onImport: (f: Found
                 >
                     {state.status === "loading" ? "scanning…" : "scan"}
                 </button>
+                <button
+                    type="button"
+                    onClick={() => folderInput.current?.click()}
+                    disabled={state.status === "loading"}
+                    title="Pick a skill folder from this device"
+                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                    folder
+                </button>
+                <input
+                    ref={el => {
+                        folderInput.current = el;
+                        if (el) el.webkitdirectory = true; // not a typed JSX prop
+                    }}
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={pickFolder}
+                    aria-label="Skill folder on this device"
+                />
             </form>
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo and pick a <code className="font-mono">SKILL.md</code> to load it into the form below. The page only talks to GitHub.
+                    Already wrote a skill? Point at your public repo, or pick its <span className="font-mono">folder</span> from this device, and choose a <code className="font-mono">SKILL.md</code> to load it into the form below. A local folder is read in your browser and never uploaded.
                 </p>
             )}
-            {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the repo tree…</p>}
+            {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
             {state.status === "error" && <p className="px-4 py-3 text-[11px] text-red-400">{state.error}</p>}
             {state.status === "done" && (
                 <div>
@@ -299,33 +394,53 @@ function ImportPanel({ taken, onImport }: { taken: string[]; onImport: (f: Found
                     {bulk ? (
                         <BulkImport scan={state.scan} taken={taken} onEdit={f => onImport(f, state.scan)} onClose={() => setBulk(false)} />
                     ) : (
-                    <ul className="max-h-72 overflow-auto divide-y divide-border">
-                        {state.scan.skills.map(f => (
-                            <li key={f.path} className="flex items-center gap-4 px-4 py-3">
-                                <div className="min-w-0 flex-1 flex flex-col gap-1">
-                                    <span className="flex items-baseline gap-3 min-w-0">
-                                        <span className="text-sm text-foreground font-bold truncate">{f.name}</span>
-                                        <span className="text-[10px] text-muted-foreground/60 truncate">{f.path}</span>
-                                    </span>
-                                    {f.description && <span className="text-xs text-muted-foreground font-sans line-clamp-1">{f.description}</span>}
-                                </div>
-                                <span className="hidden sm:block shrink-0 text-[10px] uppercase tracking-widest text-muted-foreground tabular-nums">
-                                    {f.files} file{f.files === 1 ? "" : "s"}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => onImport(f, state.scan)}
-                                    className="shrink-0 h-8 px-3 border border-border text-[11px] uppercase tracking-widest text-foreground hover:bg-foreground hover:text-background transition-colors cursor-pointer"
-                                >
-                                    use →
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
+                    <SkillList skills={state.scan.skills} onUse={f => onImport(f, state.scan)} />
                     )}
                 </div>
             )}
+            {state.status === "local" && (
+                <div>
+                    <div className="flex items-center justify-between gap-3 px-4 h-9 border-b border-border text-[10px] uppercase tracking-widest text-muted-foreground">
+                        <span className="truncate normal-case tracking-normal">
+                            {state.scan.root}/ <span className="text-muted-foreground/50">on this device</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                            {state.scan.skills.length} skill{state.scan.skills.length === 1 ? "" : "s"}
+                        </span>
+                    </div>
+                    <SkillList skills={state.scan.skills} onUse={f => onImportLocal(f, state.scan)} />
+                </div>
+            )}
         </section>
+    );
+}
+
+/** The skills found by a scan, each with a button to load it into the form. */
+function SkillList({ skills, onUse }: { skills: FoundSkill[]; onUse: (f: FoundSkill) => void }) {
+    return (
+        <ul className="max-h-72 overflow-auto divide-y divide-border">
+            {skills.map(f => (
+                <li key={f.path} className="flex items-center gap-4 px-4 py-3">
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                        <span className="flex items-baseline gap-3 min-w-0">
+                            <span className="text-sm text-foreground font-bold truncate">{f.name}</span>
+                            <span className="text-[10px] text-muted-foreground/60 truncate">{f.path}</span>
+                        </span>
+                        {f.description && <span className="text-xs text-muted-foreground font-sans line-clamp-1">{f.description}</span>}
+                    </div>
+                    <span className="hidden sm:block shrink-0 text-[10px] uppercase tracking-widest text-muted-foreground tabular-nums">
+                        {f.files} file{f.files === 1 ? "" : "s"}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => onUse(f)}
+                        className="shrink-0 h-8 px-3 border border-border text-[11px] uppercase tracking-widest text-foreground hover:bg-foreground hover:text-background transition-colors cursor-pointer"
+                    >
+                        use →
+                    </button>
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -357,6 +472,8 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const [d, setD] = useState<SkillDraft>(initial);
     const [touched, setTouched] = useState(false);
     const [source, setSource] = useState<Source | null>(null);
+    const [local, setLocal] = useState<Local | null>(null);
+    const [localZip, setLocalZip] = useState<"idle" | "busy" | "error">("idle");
 
     // keep the draft in localStorage
     useEffect(() => {
@@ -378,7 +495,11 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     // An imported skill nobody changed goes in as [Import] (the whole folder, from the
     // commit the bot checks); anything written or edited here goes in as [New].
     const asImport = !!source && md === source.original;
-    const url = useMemo(() => (source && md === source.original ? importIssueUrl(source.owner, source.repo, source.branch, [source.dir || "/"]) : newIssueUrl(d)), [d, md, source]);
+    // A device skill nobody changed is sent as the exact file that was picked, not the
+    // form's rebuild (same frontmatter order, comments, line breaks). Its frontmatter
+    // name has to be the form's name too, or the bot would refuse it.
+    const sendMd = local && md === local.original && parseFrontmatter(local.found.md).name === d.name ? local.found.md : md;
+    const url = useMemo(() => (source && md === source.original ? importIssueUrl(source.owner, source.repo, source.branch, [source.dir || "/"]) : newIssueUrl(d, sendMd)), [d, md, sendMd, source]);
     const tooLong = !asImport && url.length > URL_MAX;
     const ready = issues.length === 0;
     const lines = md.split("\n").length;
@@ -396,24 +517,124 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
         setD(EMPTY_DRAFT);
         setTouched(false);
         setSource(null);
+        setLocal(null);
     };
     const importSkill = (f: FoundSkill, scan: ScanResult) => {
         const draft = fromSkillMd(f.md, f.folder);
         setD(draft);
         setTouched(true);
         setSource({ owner: scan.ref.owner, repo: scan.ref.repo, branch: scan.ref.branch, path: f.path, dir: f.dir, files: f.files, name: f.name, original: toSkillMd(draft) });
+        setLocal(null);
         document.getElementById("skill-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
+    const importLocal = (f: FoundSkill, scan: LocalScan) => {
+        const draft = fromSkillMd(f.md, f.folder);
+        setD(draft);
+        setTouched(true);
+        setSource(null);
+        setLocal({ scan, found: f, original: toSkillMd(draft) });
+        setLocalZip("idle");
+        document.getElementById("skill-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    // The folder as a .zip to attach to the issue: the link only carries SKILL.md, so the
+    // other files travel this way. SKILL.md is the form's version, edits included.
+    const downloadLocalZip = async () => {
+        if (!local) return;
+        setLocalZip("busy");
+        try {
+            const name = d.name || local.found.folder;
+            const entries = (await localFiles(local.scan, local.found, name)).filter(e => e.path !== `${name}/SKILL.md`);
+            entries.unshift({ path: `${name}/SKILL.md`, data: new TextEncoder().encode(sendMd) });
+            saveBlob(makeZip(entries), `${name}.zip`);
+            setLocalZip("idle");
+        } catch {
+            setLocalZip("error"); // a file moved or changed since it was picked
+        }
+    };
+    const localExtra = local ? local.found.files - 1 : 0;
+
+    // A skill too long for a plain link, or a device folder with more files than SKILL.md,
+    // goes as a skill-bundle (gzipped, a third to a quarter the size) when that fits.
+    const needBundle = !asImport && (tooLong || localExtra > 0);
+    const bundleKey = needBundle ? `${d.name}\n${local?.found.path ?? ""}\n${sendMd}` : "";
+    const [bundle, setBundle] = useState<Bundle | null>(null);
+    useEffect(() => {
+        if (!bundleKey) return;
+        let live = true;
+        (async () => {
+            const { files, left } = local ? await localBundleFiles(local.scan, local.found, sendMd) : { files: [{ path: "SKILL.md", text: sendMd }], left: [] };
+            const packed = await newIssueBundleUrl(d.name, files);
+            if (live) setBundle({ key: bundleKey, ...packed, files: files.length, left });
+        })().catch(() => {
+            if (live) setBundle({ key: bundleKey, error: true }); // no CompressionStream, or a file changed since it was picked
+        });
+        return () => {
+            live = false;
+        };
+    }, [bundleKey, local, sendMd, d.name]);
+    const packed = bundle && bundle.key === bundleKey && !("error" in bundle) ? bundle : null;
+    const packing = needBundle && bundle?.key !== bundleKey;
+    const useBundle = !!packed && packed.url.length <= URL_MAX;
+    const pasteFlow = tooLong && !useBundle;
+    const href = asImport ? url : useBundle ? packed.url : pasteFlow ? newIssueBlankUrl(d.name) : url;
+    // Too long for a link: the button still works. It copies the SKILL.md and opens the
+    // blank [New] form to paste it into (the copy runs inside the click, so it's allowed).
+    // Remembers which SKILL.md it was, so an edit after copying clears the message.
+    const [copied, setCopied] = useState<{ md: string; ok: boolean } | null>(null);
+    const copy = copied?.md === sendMd ? (copied.ok ? "copied" : "failed") : "idle";
+    const copyAndOpen = () => {
+        if (!navigator.clipboard) return setCopied({ md: sendMd, ok: false });
+        navigator.clipboard.writeText(sendMd).then(
+            () => setCopied({ md: sendMd, ok: true }),
+            () => setCopied({ md: sendMd, ok: false })
+        );
+    };
     const submit = (e: React.MouseEvent<HTMLAnchorElement>) => {
-        if (!ready || tooLong) {
+        if (!ready || packing) {
             e.preventDefault();
             setTouched(true);
+            return;
+        }
+        if (!pasteFlow) return;
+        if (!navigator.clipboard) return setCopied({ md: sendMd, ok: false });
+        navigator.clipboard.writeText(sendMd).then(
+            () => setCopied({ md: sendMd, ok: true }),
+            () => setCopied({ md: sendMd, ok: false })
+        );
+    };
+
+    // Too big even packed for a link: sign in with GitHub and the site opens the issue as
+    // you (functions/api/github/*). Only where those functions run and are configured.
+    const gh = useGitHubSession();
+    const [terms, setTerms] = useState(false);
+    const [sent, setSent] = useState<{ status: "idle" | "busy" | "error"; error?: string } | { status: "done"; url: string; number: number; key: string }>({ status: "idle" });
+    const apiMode = pasteFlow && !!gh.available && !!packed && packed.field.length <= API_BUNDLE_MAX;
+    const sentHere = sent.status === "done" && sent.key === bundleKey ? sent : null;
+    const signIn = () => {
+        // A window, not a redirect: a folder picked from the device only lives in this tab.
+        if (!window.open("/api/github/login", "gh-signin", "popup,width=640,height=760")) window.location.href = new URL("/api/github/login", window.location.origin).href; // popup blocked: the draft survives, a picked folder does not
+    };
+    const sendIssue = async () => {
+        if (!ready || !packed || !terms) return setTouched(true);
+        setSent({ status: "busy" });
+        try {
+            const res = await fetch("/api/github/issue", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: d.name, bundle: packed.field, terms }),
+            });
+            const data = (await res.json().catch(() => ({}))) as { url?: string; number?: number; error?: string; signin?: boolean };
+            if (data.signin) gh.refresh();
+            if (!res.ok || !data.url) return setSent({ status: "error", error: data.error ?? `Couldn't open the issue (${res.status}).` });
+            setSent({ status: "done", url: data.url, number: data.number ?? 0, key: bundleKey });
+        } catch {
+            setSent({ status: "error", error: "Couldn't reach the site. Check your connection and try again." });
         }
     };
 
     return (
         <div className="flex flex-col gap-8">
-            <ImportPanel taken={taken} onImport={importSkill} />
+            <ImportPanel taken={taken} onImport={importSkill} onImportLocal={importLocal} />
 
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 lg:gap-10 items-start">
                 {/* ---------- form ---------- */}
@@ -427,6 +648,18 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                                 {source.owner}/{source.repo}/{source.path}
                             </span>
                             {source.files > 1 && <span>· {asImport ? `${source.files} files, all imported` : `edited: only SKILL.md is sent`}</span>}
+                        </div>
+                    )}
+                    {local && (
+                        <div className="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3 border-b border-dashed border-border bg-primary/5 font-mono text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="text-primary">↳ from this device</span>
+                            <span className="text-foreground break-all">
+                                {local.scan.root}/{local.found.path}
+                            </span>
+                            <span>
+                                · {local.found.files} file{local.found.files === 1 ? "" : "s"}
+                                {md !== local.original && ", edited"}
+                            </span>
                         </div>
                     )}
 
@@ -627,35 +860,116 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                         ))}
                     </ul>
 
+                    {apiMode && (
+                        <label className="flex items-start gap-2 text-xs text-muted-foreground leading-relaxed cursor-pointer">
+                            <input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} className="accent-primary mt-0.5" />
+                            <span>I wrote this skill (or have the right to submit it), and it can be published in {SKILLS_REPO}.</span>
+                        </label>
+                    )}
                     <div className="flex flex-wrap items-stretch gap-2">
+                        {apiMode ? (
+                            sentHere ? (
+                                <a href={sentHere.url} target="_blank" rel="noopener noreferrer" className="flex-1 min-w-48 flex items-center justify-center gap-2 h-11 px-4 font-mono text-xs uppercase tracking-widest font-bold bg-primary text-primary-foreground hover:bg-primary/90">
+                                    open issue #{sentHere.number} ↗
+                                </a>
+                            ) : gh.login ? (
+                                <button
+                                    type="button"
+                                    onClick={sendIssue}
+                                    disabled={!ready || !terms || sent.status === "busy"}
+                                    className="flex-1 min-w-48 flex items-center justify-center gap-2 h-11 px-4 font-mono text-xs uppercase tracking-widest font-bold transition-colors bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
+                                >
+                                    {sent.status === "busy" ? "opening issue…" : `submit as @${gh.login} ↗`}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={signIn}
+                                    disabled={!ready}
+                                    className="flex-1 min-w-48 flex items-center justify-center gap-2 h-11 px-4 font-mono text-xs uppercase tracking-widest font-bold transition-colors bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
+                                >
+                                    sign in with GitHub to submit ↗
+                                </button>
+                            )
+                        ) : (
                         <a
-                            href={ready && !tooLong ? url : undefined}
+                            href={ready && !packing ? href : undefined}
                             onClick={submit}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-disabled={!ready || tooLong}
+                            aria-disabled={!ready || packing}
                             className={`flex-1 min-w-48 flex items-center justify-center gap-2 h-11 px-4 font-mono text-xs uppercase tracking-widest font-bold transition-colors ${
-                                ready && !tooLong ? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer" : "bg-muted text-muted-foreground cursor-not-allowed"
+                                ready && !packing ? "bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer" : "bg-muted text-muted-foreground cursor-not-allowed"
                             }`}
                         >
-                            {asImport ? "submit import for review ↗" : "submit for review ↗"}
+                            {asImport ? "submit import for review ↗" : packing ? "packing…" : pasteFlow ? "copy & open form ↗" : "submit for review ↗"}
                         </a>
-                        <button type="button" onClick={download} className={GHOST_BTN}>
-                            download
-                        </button>
+                        )}
+                        {local && localExtra > 0 ? (
+                            <button type="button" onClick={downloadLocalZip} disabled={localZip === "busy"} className={GHOST_BTN} title={`SKILL.md and the other ${localExtra} file${localExtra === 1 ? "" : "s"} of the folder`}>
+                                {localZip === "busy" ? "packing…" : localZip === "error" ? "retry .zip" : "download .zip"}
+                            </button>
+                        ) : (
+                            <button type="button" onClick={download} className={GHOST_BTN}>
+                                download
+                            </button>
+                        )}
                         <button type="button" onClick={reset} className={GHOST_BTN}>
                             reset
                         </button>
                     </div>
 
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                        {tooLong ? (
+                        {packing ? (
+                            <>Packing the skill to fit in the link…</>
+                        ) : useBundle ? (
                             <>
-                                This skill is too long to pass to GitHub in a link. Copy the SKILL.md, then{" "}
-                                <a href={newIssueBlankUrl(d.name)} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-4">
-                                    open the [New] form ↗
-                                </a>{" "}
-                                and paste it in.
+                                Opens a <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue with the whole skill packed into its SKILL.md field as a compressed bundle: {packed.files} file{packed.files === 1 ? "" : "s"}, {kb(packed.rawBytes)} squeezed to {kb(packed.packedBytes)}. Leave that block as it is: the bot unpacks it and lists every file for the reviewer.
+                            </>
+                        ) : apiMode ? (
+                            sentHere ? (
+                                <span className="text-primary">
+                                    Opened issue #{sentHere.number} as @{gh.login ?? "you"}. The bot unpacks the skill and reports on the issue in a minute or so.
+                                </span>
+                            ) : (
+                                <>
+                                    {sent.status === "error" && <span className="text-red-400">{sent.error} </span>}
+                                    This skill is too big for a GitHub link even packed ({kb(packed.packedBytes)}), so the site opens the <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue for you, as you, with all {packed.files} file{packed.files === 1 ? "" : "s"}.{" "}
+                                    {gh.login ? (
+                                        <>
+                                            Signed in as <span className="text-foreground">@{gh.login}</span> ·{" "}
+                                            <button type="button" onClick={gh.signOut} className="underline underline-offset-4 hover:text-foreground cursor-pointer">
+                                                sign out
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <>The sign-in only lets this site open issues in {SKILLS_REPO}.</>
+                                    )}{" "}
+                                    Rather not sign in?{" "}
+                                    <a href={newIssueBlankUrl(d.name)} onClick={copyAndOpen} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">
+                                        copy &amp; open the form ↗
+                                    </a>
+                                    {copy === "copied" && <span className="text-primary"> SKILL.md copied: paste it over the line in the form&apos;s SKILL.md field.</span>}
+                                </>
+                            )
+                        ) : pasteFlow ? (
+                            <>
+                                {copy === "copied" ? (
+                                    <span className="text-primary">
+                                        SKILL.md copied. It&apos;s too long to pre-fill, so on GitHub select the line in the <span className="font-mono">SKILL.md</span> field and paste over it (Ctrl+V / Cmd+V).
+                                    </span>
+                                ) : copy === "failed" ? (
+                                    <span className="text-red-400">Couldn&apos;t copy it. Use the copy button on the preview, then paste it into the form.</span>
+                                ) : (
+                                    <>
+                                        This skill is too long for GitHub to pre-fill from a link{packed ? `, even compressed (${kb(packed.packedBytes)})` : ""}. The button copies the SKILL.md and opens the <code className="font-mono">[New]: {d.name || "my-skill"}</code> form; paste it into its <span className="font-mono">SKILL.md</span> field.
+                                    </>
+                                )}
+                                {local && localExtra > 0 && <> Then drag the folder&apos;s .zip into the issue for the other {localExtra} file{localExtra === 1 ? "" : "s"}, or push the folder to a public repo and import it so the bot copies everything.</>}
+                            </>
+                        ) : local && localExtra > 0 ? (
+                            <>
+                                Opens a <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue with the SKILL.md filled in. The other {localExtra} file{localExtra === 1 ? "" : "s"} {packed ? `don't fit in the link, even compressed (${kb(packed.packedBytes)})` : "couldn't be packed"}: download the folder as a .zip and drag it into the issue, or push the folder to a public repo and import it so the bot copies everything.
                             </>
                         ) : asImport ? (
                             <>
@@ -667,6 +981,18 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                             </>
                         )}
                     </p>
+                    {useBundle && packed.left.length > 0 && (
+                        <p className="text-xs text-amber-400 leading-relaxed">
+                            Left out of the bundle:{" "}
+                            {packed.left.map((f, i) => (
+                                <span key={f.path}>
+                                    {i > 0 && ", "}
+                                    <code className="font-mono">{f.path}</code> ({f.why === "binary" ? "binary" : "rename it: letters, digits, . _ - only"})
+                                </span>
+                            ))}
+                            . Push the folder to a public repo and import it to keep binaries.
+                        </p>
+                    )}
 
                     <ol className="flex flex-col font-mono text-[11px] border border-border divide-y divide-border">
                         {REVIEW_STEPS.map(([label, text], i) => (
