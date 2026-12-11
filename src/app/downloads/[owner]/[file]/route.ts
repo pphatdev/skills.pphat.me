@@ -1,5 +1,6 @@
 import { getSkill, getSkillZipEntries, getSkills } from "@/lib/skills";
 import { makeZip } from "@/lib/zip";
+import { STRICT_BUILD } from "@/lib/site";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
@@ -21,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ owner: 
     const entries = skill && (await getSkillZipEntries(skill));
     if (!entries) {
         // On Cloudflare Pages a skill whose files can't be read fails the build rather than ship a broken zip.
-        if (skill && process.env.CF_PAGES === "1") throw new Error(`Couldn't read every file of ${skill.id} for its .zip.`);
+        if (skill && STRICT_BUILD) throw new Error(`Couldn't read every file of ${skill.id} for its .zip.`);
         return new Response("Not found", { status: 404 });
     }
     return new Response(makeZip(entries), { headers: { "Content-Type": "application/zip" } });

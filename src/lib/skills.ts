@@ -1,5 +1,5 @@
 import { fitInk, getBrandColor } from "./brand";
-import { FETCH_CACHE, buildOnce } from "./site";
+import { STRICT_BUILD, buildFetch, buildOnce } from "./site";
 
 /**
  * Build-time access to the pphatdev/skills registry for the /skills page.
@@ -101,7 +101,7 @@ function readCategory(body: string): { category: SkillCategory; role: string | n
 
 async function fetchText(url: string, init?: RequestInit): Promise<string | null> {
     try {
-        const res = await fetch(url, { ...FETCH_CACHE, ...init });
+        const res = await buildFetch(url, init);
         return res.ok ? await res.text() : null;
     } catch {
         return null;
@@ -109,9 +109,9 @@ async function fetchText(url: string, init?: RequestInit): Promise<string | null
 }
 
 /**
- * Every file path in the repo, or [] when GitHub can't be reached. On Cloudflare Pages
- * (CF_PAGES=1) an empty tree fails the build instead, so a rate-limited build never
- * replaces the live catalog with an empty one.
+ * Every file path in the repo, or [] when GitHub can't be reached. In a production build
+ * (Cloudflare Pages or local) an empty tree fails the build instead, so a rate-limited
+ * build never replaces the live catalog with an empty one.
  */
 async function getTree(): Promise<string[]> {
     const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
@@ -124,7 +124,7 @@ async function getTree(): Promise<string[]> {
     } catch {
         /* handled below */
     }
-    if (!paths.length && process.env.CF_PAGES === "1") throw new Error(`Couldn't list ${SKILLS_REPO} from the GitHub API (rate limit?). Set GITHUB_TOKEN in the Pages build settings.`);
+    if (!paths.length && STRICT_BUILD) throw new Error(`Couldn't list ${SKILLS_REPO} from the GitHub API (rate limit?). Set GITHUB_TOKEN (in the Pages build settings, or your shell for a local build).`);
     return paths;
 }
 
@@ -207,7 +207,7 @@ export async function getSkillZipEntries(skill: Skill): Promise<{ path: string; 
     const entries = await Promise.all(
         skill.files.map(async f => {
             try {
-                const res = await fetch(`${RAW_BASE}/${SKILLS_DIR}/${skill.folder}/${f.split("/").map(encodeURIComponent).join("/")}`, FETCH_CACHE);
+                const res = await buildFetch(`${RAW_BASE}/${SKILLS_DIR}/${skill.folder}/${f.split("/").map(encodeURIComponent).join("/")}`);
                 return res.ok ? { path: `${skill.name}/${f}`, data: new Uint8Array(await res.arrayBuffer()) } : null;
             } catch {
                 return null;
