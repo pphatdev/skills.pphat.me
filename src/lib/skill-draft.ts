@@ -1,6 +1,7 @@
 import { SKILL_CATEGORIES, SKILLS_REPO, parseFrontmatter, type SkillCategory } from "./skills";
 import type { ZipEntry } from "./zip";
 import { skillFiles } from "./skill-files";
+import { isZip, unzip } from "./unzip";
 
 /**
  * Builds a SKILL.md from the submit form, in the same shape as the files in
@@ -358,25 +359,19 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
 
 /* ---------- import from a folder on the device ---------- */
 
-/** A folder picked from the device: its name, the skills in it, and every file by path. */
-export type LocalScan = { root: string; skills: FoundSkill[]; files: Map<string, File> };
+/** Where a local scan came from: a folder on the device, a .zip, or a link. */
+export type LocalSource = { kind: "folder" | "zip" | "url"; /** shown next to the root, e.g. "on this device" */ label: string };
+
+/** Files read in the browser (a folder, a .zip, a link): its name, the skills in it, and every file by path. */
+export type LocalScan = { root: string; source: LocalSource; skills: FoundSkill[]; files: Map<string, File> };
 
 /** Files over this size are left out of a local folder (and its .zip). */
 export const LOCAL_FILE_MAX = 1_000_000;
 
-/**
- * Find the SKILL.md files in a folder picked with `<input webkitdirectory>`, read in the
- * browser only. Paths are made relative to the picked folder; `.git`, `node_modules` and
- * files over LOCAL_FILE_MAX are skipped.
- */
-export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
-    const root = picked[0]?.webkitRelativePath.split("/")[0] ?? "";
-    const files = new Map<string, File>();
-    for (const f of picked) {
-        const rel = f.webkitRelativePath.split("/").slice(1).join("/") || f.name;
-        if (rel.split("/").some(s => s === ".git" || s === "node_modules") || f.size > LOCAL_FILE_MAX) continue;
-        files.set(rel, f);
-    }
+const skippedPath = (rel: string) => rel.split("/").some(s => s === ".git" || s === "node_modules" || s === "__MACOSX");
+
+/** The skills among files already keyed by their path relative to `root`. */
+async function scanFiles(root: string, source: LocalSource, files: Map<string, File>): Promise<LocalScan> {
     const blobs = [...files.keys()];
     const all = blobs.filter(p => p === "SKILL.md" || p.endsWith("/SKILL.md"));
     const skillDirs = all.map(p => p.replace(/\/?SKILL\.md$/, ""));
@@ -390,7 +385,149 @@ export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
             return { path, dir, folder, name: fm.name || folder, description: fm.description ?? "", files: paths.length, paths, md };
         })
     );
-    return { root, skills: skills.filter(s => s.md), files };
+    return { root, source, skills: skills.filter(s => s.md), files };
+}
+
+/**
+ * Find the SKILL.md files in a folder picked with `<input webkitdirectory>`, read in the
+ * browser only. Paths are made relative to the picked folder; `.git`, `node_modules` and
+ * files over LOCAL_FILE_MAX are skipped.
+ */
+export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
+    const root = picked[0]?.webkitRelativePath.split("/")[0] ?? "";
+    const files = new Map<string, File>();
+    for (const f of picked) {
+        const rel = f.webkitRelativePath.split("/").slice(1).join("/") || f.name;
+        if (skippedPath(rel) || f.size > LOCAL_FILE_MAX) continue;
+        files.set(rel, f);
+    }
+    return scanFiles(root, { kind: "folder", label: "on this device" }, files);
+}
+
+/**
+ * The skills in a .zip, unpacked in the browser. One folder wrapping everything (as in a
+ * GitHub or GitLab download) is taken as the root; the same files as a folder are skipped.
+ */
+export async function scanZip(bytes: Uint8Array<ArrayBuffer>, name: string, source: LocalSource): Promise<LocalScan> {
+    const entries = unzip(bytes).filter(e => !skippedPath(e.path) && !/(^|\/)\.DS_Store$/.test(e.path));
+    const tops = new Set(entries.map(e => (e.path.includes("/") ? e.path.split("/")[0] : "")));
+    const wrapped = tops.size === 1 && !tops.has("");
+    const root = wrapped ? [...tops][0] : name.replace(/\.zip$/i, "") || "archive";
+    const files = new Map<string, File>();
+    for (const e of entries) {
+        if (e.size > LOCAL_FILE_MAX) continue;
+        const rel = wrapped ? e.path.slice(root.length + 1) : e.path;
+        files.set(rel, new File([await e.data()], rel.split("/").pop()!));
+    }
+    return scanFiles(root, source, files);
+}
+
+/* ---------- import from a link ---------- */
+
+/** What the import box was given: a GitHub repo (scanned through its API) or any other https link. */
+export type ImportTarget = { kind: "github"; ref: RepoRef } | { kind: "url"; url: string };
+
+/**
+ * `owner/repo` and github.com links go to the repo scan. Anything else with a host is a
+ * link: GitLab blob/tree/repo links become their raw file or .zip download.
+ */
+export function parseImportInput(input: string): ImportTarget | null {
+    const text = input.trim();
+    // A GitHub owner has no dot, so a first segment with one is a host.
+    const hasHost = /^https?:\/\//i.test(text) || /^[^/\s]+\.[^/\s]+\//.test(text);
+    if (!hasHost) {
+        const ref = parseRepoInput(text);
+        return ref ? { kind: "github", ref } : null;
+    }
+    let url: URL;
+    try {
+        url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== "https:") url.protocol = "https:";
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "github.com") {
+        const ref = parseRepoInput(url.href);
+        // A download link (/archive/, /releases/) is a file, not a repo to scan.
+        if (ref && !/\/(archive|releases)\//.test(url.pathname)) return { kind: "github", ref };
+        return { kind: "url", url: url.href };
+    }
+    const lab = url.pathname.match(/^\/(.+?)\/-\/(blob|tree)\/([^/]+)(?:\/(.*))?$/);
+    if (lab) {
+        const [, project, kind, ref, path = ""] = lab;
+        if (kind === "blob") return { kind: "url", url: `${url.origin}/${project}/-/raw/${ref}/${path}` };
+        const repo = project.split("/").pop()!;
+        const zip = new URL(`${url.origin}/${project}/-/archive/${ref}/${repo}-${ref}.zip`);
+        if (path) zip.searchParams.set("path", path.replace(/\/+$/, ""));
+        return { kind: "url", url: zip.href };
+    }
+    if (host === "gitlab.com" && /^\/[^/]+\/[^/]+(\/[^/]+)*\/?$/.test(url.pathname) && !url.pathname.includes("/-/") && !/\.\w+$/.test(url.pathname)) {
+        const project = url.pathname.replace(/^\/|\/$/g, "");
+        const repo = project.split("/").pop()!;
+        return { kind: "url", url: `${url.origin}/${project}/-/archive/HEAD/${repo}-HEAD.zip` };
+    }
+    return { kind: "url", url: url.href };
+}
+
+/** The most bytes read from a link. */
+export const URL_FETCH_MAX = 10_000_000;
+
+async function readCapped(res: Response): Promise<Uint8Array<ArrayBuffer>> {
+    if (Number(res.headers.get("content-length") ?? 0) > URL_FETCH_MAX) throw new Error("That link is over 10 MB. Link just the skill folder or its SKILL.md.");
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.length > URL_FETCH_MAX) throw new Error("That link is over 10 MB. Link just the skill folder or its SKILL.md.");
+    return buf;
+}
+
+/** Hosts the page may fetch itself: keep in step with `connect-src` in public/_headers. */
+const DIRECT_HOSTS = new Set(["raw.githubusercontent.com"]);
+
+/**
+ * A link's bytes: straight from the browser for hosts the CSP allows, else through this
+ * site's /api/fetch, which only relays public https files.
+ */
+async function fetchLink(url: string): Promise<Uint8Array<ArrayBuffer>> {
+    if (DIRECT_HOSTS.has(new URL(url).hostname)) {
+        try {
+            const res = await fetch(url, { credentials: "omit" });
+            if (res.ok) return readCapped(res);
+            if (res.status === 404 || res.status === 410) throw new Error(`Nothing at that link (${res.status}). Check it opens in a private window.`);
+        } catch (err) {
+            if (err instanceof Error && !(err instanceof TypeError)) throw err; // TypeError: offline; try the relay
+        }
+    }
+    let res: Response;
+    try {
+        res = await fetch(`/api/fetch?url=${encodeURIComponent(url)}`, { credentials: "omit" });
+    } catch {
+        throw new Error("Couldn't reach that link. Check your connection.");
+    }
+    if (!res.ok) {
+        const msg = res.headers.get("content-type")?.includes("json") ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null;
+        throw new Error(msg ?? "That site doesn't let other pages read its files. Download it and pick the .zip instead.");
+    }
+    return readCapped(res);
+}
+
+/**
+ * The skills behind a link to a .zip or to a SKILL.md (or other Markdown with frontmatter).
+ * Throws an Error with a readable message.
+ */
+export async function scanUrl(url: string): Promise<LocalScan> {
+    const u = new URL(url);
+    const source: LocalSource = { kind: "url", label: `from ${u.hostname.replace(/^www\./, "")}` };
+    const bytes = await fetchLink(url);
+    const segs = u.pathname.split("/").filter(Boolean).map(s => decodeURIComponent(s));
+    const last = segs[segs.length - 1] ?? u.hostname;
+    if (isZip(bytes)) return scanZip(bytes, last, source);
+    if (bytes.includes(0)) throw new Error("That link is a binary file, not a SKILL.md or a .zip.");
+    const md = new TextDecoder().decode(bytes).replace(/^\uFEFF/, "");
+    if (/^\s*<(!doctype|html)/i.test(md)) throw new Error("That link is a web page. Link the raw SKILL.md (or a .zip of the skill folder) instead.");
+    if (!/^---\r?\n/.test(md) && !/\.(md|markdown)$/i.test(last)) throw new Error("That link isn't a SKILL.md (no frontmatter) or a .zip.");
+    // ".../my-skill/SKILL.md" → my-skill
+    const root = (/^SKILL\.md$/i.test(last) ? segs[segs.length - 2] : last.replace(/\.(md|markdown)$/i, "")) || u.hostname;
+    return scanFiles(root, source, new Map([["SKILL.md", new File([bytes], "SKILL.md")]]));
 }
 
 /** The files of one skill from a local folder, as .zip entries under `<name>/`. */

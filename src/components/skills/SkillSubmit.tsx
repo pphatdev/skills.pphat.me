@@ -23,9 +23,11 @@ import {
     newIssueBlankUrl,
     newIssueBundleUrl,
     newIssueUrl,
-    parseRepoInput,
+    parseImportInput,
     scanLocalFolder,
     scanRepo,
+    scanUrl,
+    scanZip,
     skillFilePath,
     titleFromName,
     toSkillMd,
@@ -126,7 +128,7 @@ type Bundle =
 
 const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
-/** A skill loaded from a folder on the device: the scan it came from and which skill. */
+/** A skill read in the browser (a device folder, a .zip, a link): the scan it came from and which skill. */
 type Local = { scan: LocalScan; found: FoundSkill; original: string };
 
 /** Save a Blob as a file. */
@@ -279,8 +281,8 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
 
 /**
  * Import an existing skill: paste `owner/repo` (or a GitHub link to a folder or a
- * SKILL.md), or pick a folder from the device. List the skills found and load one into
- * the form. A local folder is read in the browser only.
+ * SKILL.md), a link to a SKILL.md or .zip anywhere, or pick a folder or .zip from the
+ * device. List the skills found and load one into the form. Local files stay in the browser.
  */
 function ImportPanel({
     taken,
@@ -295,6 +297,7 @@ function ImportPanel({
     const [state, setState] = useState<ScanState>({ status: "idle" });
     const [bulk, setBulk] = useState(false);
     const folderInput = useRef<HTMLInputElement>(null);
+    const zipInput = useRef<HTMLInputElement>(null);
     const [notice, setNotice] = useState(false);
     const chooseFolder = () => (folderNoticeSeen() ? folderInput.current?.click() : setNotice(true));
 
@@ -305,19 +308,42 @@ function ImportPanel({
         setState({ status: "loading" });
         setBulk(false);
         try {
-            const scan = await scanLocalFolder(picked);
-            setState(scan.skills.length ? { status: "local", scan } : { status: "error", error: `No SKILL.md found in ${scan.root || "that folder"}.` });
+            showLocal(await scanLocalFolder(picked));
         } catch {
             setState({ status: "error", error: "Couldn't read that folder. Try picking it again." });
         }
     };
 
-    const run = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const ref = parseRepoInput(input);
-        if (!ref) return setState({ status: "error", error: "Use owner/repo or a github.com link, e.g. pphatdev/skills." });
+    const showLocal = (scan: LocalScan) =>
+        setState(scan.skills.length ? { status: "local", scan } : { status: "error", error: `No SKILL.md found in ${scan.root || (scan.source.kind === "zip" ? "that .zip" : "that folder")}.` });
+
+    const pickZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
         setState({ status: "loading" });
         setBulk(false);
+        try {
+            showLocal(await scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" }));
+        } catch (err) {
+            setState({ status: "error", error: err instanceof Error ? err.message : "Couldn't read that .zip." });
+        }
+    };
+
+    const run = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const target = parseImportInput(input);
+        if (!target) return setState({ status: "error", error: "Use owner/repo, a GitHub or GitLab link, or a link to a SKILL.md or .zip." });
+        setState({ status: "loading" });
+        setBulk(false);
+        if (target.kind === "url") {
+            try {
+                return showLocal(await scanUrl(target.url));
+            } catch (err) {
+                return setState({ status: "error", error: err instanceof Error ? err.message : "Couldn't read that link." });
+            }
+        }
+        const ref = target.ref;
         try {
             const scan = await scanRepo(ref);
             setState(scan.skills.length ? { status: "done", scan } : { status: "error", error: `No SKILL.md found in ${ref.owner}/${ref.repo}${ref.path ? `/${ref.path}` : ""}.` });
@@ -334,8 +360,8 @@ function ImportPanel({
                 <input
                     value={input}
                     onChange={e => setInput(e.target.value)}
-                    placeholder="owner/repo or a GitHub link to your skill"
-                    aria-label="GitHub repository"
+                    placeholder="owner/repo, a GitHub link, or a URL to a SKILL.md or .zip"
+                    aria-label="Repository or link"
                     spellCheck={false}
                     autoComplete="off"
                     className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/50"
@@ -356,6 +382,16 @@ function ImportPanel({
                 >
                     folder
                 </button>
+                <button
+                    type="button"
+                    onClick={() => zipInput.current?.click()}
+                    disabled={state.status === "loading"}
+                    title="Pick a .zip of a skill folder (or a repo) from this device"
+                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                    zip
+                </button>
+                <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={pickZip} aria-label="Skill .zip on this device" />
                 <input
                     ref={el => {
                         folderInput.current = el;
@@ -379,7 +415,7 @@ function ImportPanel({
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo, or pick its <span className="font-mono">folder</span> from this device, and choose a <code className="font-mono">SKILL.md</code> to load it into the form below. A local folder is read in your browser and never uploaded.
+                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or pick a <span className="font-mono">folder</span> or <span className="font-mono">zip</span> from this device, then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
                 </p>
             )}
             {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
@@ -413,7 +449,7 @@ function ImportPanel({
                 <div>
                     <div className="flex items-center justify-between gap-3 px-4 h-9 border-b border-border text-[10px] uppercase tracking-widest text-muted-foreground">
                         <span className="truncate normal-case tracking-normal">
-                            {state.scan.root}/ <span className="text-muted-foreground/50">on this device</span>
+                            {state.scan.root}/ <span className="text-muted-foreground/50">{state.scan.source.label}</span>
                         </span>
                         <span className="shrink-0 tabular-nums">
                             {state.scan.skills.length} skill{state.scan.skills.length === 1 ? "" : "s"}
@@ -663,7 +699,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                     )}
                     {local && (
                         <div className="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3 border-b border-dashed border-border bg-primary/5 font-mono text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="text-primary">↳ from this device</span>
+                            <span className="text-primary">↳ {local.scan.source.kind === "folder" ? "from this device" : local.scan.source.label}</span>
                             <span className="text-foreground break-all">
                                 {local.scan.root}/{local.found.path}
                             </span>
