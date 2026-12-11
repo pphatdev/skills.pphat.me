@@ -2,18 +2,20 @@ import Link from "next/link";
 import { skillPath, type Skill } from "@/lib/skills";
 
 type Item = Pick<Skill, "name" | "id" | "category" | "invocable">;
+/** A line item: a catalog skill, or (with `href`) one elsewhere, with `tag` in place of its category. */
+type LineItem = Pick<Skill, "name" | "id"> & Partial<Pick<Skill, "category" | "invocable">> & { href?: string; tag?: string };
 
 /** Each half of a track must be wider than the viewport, so short lists repeat until it is. */
 const MIN_ITEMS = 14;
 
-const fill = (items: Item[]) => {
+const fill = <T,>(items: T[]) => {
     if (!items.length) return [];
     const out = [...items];
     while (out.length < MIN_ITEMS) out.push(...items);
     return out;
 };
 
-function Track({ items, reverse, duration }: { items: Item[]; reverse?: boolean; duration: number }) {
+function Track({ items, reverse, duration }: { items: LineItem[]; reverse?: boolean; duration: number }) {
     const half = fill(items);
     return (
         <div className="marquee-row group/row relative flex overflow-hidden border-y border-border/60 -mt-px">
@@ -21,19 +23,30 @@ function Track({ items, reverse, duration }: { items: Item[]; reverse?: boolean;
                 className="marquee-track flex shrink-0 min-w-max group-hover/row:[animation-play-state:paused]"
                 style={{ animation: `marquee ${duration}s linear infinite${reverse ? " reverse" : ""}` }}
             >
-                {[...half, ...half].map((s, i) => (
-                    <li key={i} aria-hidden={i >= half.length || undefined} className="flex items-center border-r border-border/60">
-                        <Link
-                            href={skillPath(s.id)}
-                            tabIndex={i >= half.length ? -1 : undefined}
-                            className="group/chip flex items-center gap-3 px-6 py-4 font-mono text-sm text-muted-foreground hover:text-foreground hover:bg-card/60 transition-colors whitespace-nowrap"
-                        >
+                {[...half, ...half].map((s, i) => {
+                    const chip = "group/chip flex items-center gap-3 px-6 py-4 font-mono text-sm text-muted-foreground hover:text-foreground hover:bg-card/60 transition-colors whitespace-nowrap";
+                    const tabIndex = i >= half.length ? -1 : undefined;
+                    const inner = (
+                        <>
                             <span className="text-primary/70 group-hover/chip:text-primary">{s.invocable ? "/" : "./"}</span>
                             {s.name}
-                            <span className="text-[10px] uppercase tracking-widest text-muted-foreground/50">{s.category}</span>
-                        </Link>
-                    </li>
-                ))}
+                            <span className="text-[10px] uppercase tracking-widest text-muted-foreground/50">{s.tag ?? s.category}</span>
+                        </>
+                    );
+                    return (
+                        <li key={i} aria-hidden={i >= half.length || undefined} className="flex items-center border-r border-border/60">
+                            {s.href ? (
+                                <a href={s.href} target="_blank" rel="noopener noreferrer nofollow" tabIndex={tabIndex} className={chip}>
+                                    {inner}
+                                </a>
+                            ) : (
+                                <Link href={skillPath(s.id)} tabIndex={tabIndex} className={chip}>
+                                    {inner}
+                                </Link>
+                            )}
+                        </li>
+                    );
+                })}
             </ul>
         </div>
     );
@@ -44,10 +57,10 @@ function Track({ items, reverse, duration }: { items: Item[]; reverse?: boolean;
  * the bottom of the hero drifting left → right, and the second half just under it drifting
  * right → left. Hover pauses a line; each name links to its page.
  */
-export default function SkillMarquee({ skills, reverse = false, id, className = "" }: { skills: Item[]; reverse?: boolean; id?: string; className?: string }) {
+export default function SkillMarquee({ skills, reverse = false, id, label = "All skills", className = "" }: { skills: LineItem[]; reverse?: boolean; id?: string; label?: string; className?: string }) {
     if (!skills.length) return null;
     return (
-        <div id={id} aria-label="All skills" role="region" className={`relative [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)] ${className}`}>
+        <div id={id} aria-label={label} role="region" className={`relative [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)] ${className}`}>
             <Track items={skills} reverse={reverse} duration={Math.max(40, fill(skills).length * 4)} />
         </div>
     );
