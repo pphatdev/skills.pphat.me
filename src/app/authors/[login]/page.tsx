@@ -6,7 +6,7 @@ import { CopyCommand } from "@/components/CopyCommand";
 import { CLI, SETUP_CMD } from "@/lib/install";
 import { ContentRulers } from "@/components/home/ContentRulers";
 import { SkillColumn } from "@/components/skills/SkillMarquee";
-import { authorPath, avatarUrl, getAuthor, getAuthors, getCredit } from "@/lib/authors";
+import { authorPath, avatarUrl, getAuthor, getAuthorWebsite, getAuthors, getCredit, websiteLabel } from "@/lib/authors";
 import { SITE_URL } from "@/lib/site";
 import { SKILL_CATEGORIES, SKILLS_REPO, skillPath, type Skill, type SkillCategory } from "@/lib/skills";
 
@@ -47,6 +47,7 @@ export default async function AuthorPage({ params }: Props) {
     const url = `${SITE_URL}${authorPath(login)}`;
     const rank = (await getAuthors()).findIndex(a => a.login === login) + 1;
     const credits = new Map(await Promise.all(skills.map(async s => [s.id, await getCredit(s)] as const)));
+    const website = await getAuthorWebsite(login);
 
     // Grouped in catalog category order; empty categories are left out.
     const groups = SKILL_CATEGORIES.map(c => [c, skills.filter(s => s.category === c)] as [SkillCategory, Skill[]]).filter(([, list]) => list.length);
@@ -59,7 +60,7 @@ export default async function AuthorPage({ params }: Props) {
         "@context": "https://schema.org",
         "@type": "ProfilePage",
         url,
-        mainEntity: { "@type": "Person", name: login, alternateName: `@${login}`, sameAs: [`https://github.com/${login}`] },
+        mainEntity: { "@type": "Person", name: login, alternateName: `@${login}`, sameAs: [`https://github.com/${login}`, ...(website ? [website] : [])] },
         hasPart: skills.map(s => ({ "@type": "TechArticle", name: s.id, url: `${SITE_URL}${skillPath(s.id)}` })),
     };
 
@@ -133,6 +134,11 @@ export default async function AuthorPage({ params }: Props) {
                                     <span className="w-6 h-px bg-current" />
                                     github.com/{login} ↗
                                 </a>
+                                {website && (
+                                    <a href={website} target="_blank" rel="noopener noreferrer nofollow ugc" className="hover:text-foreground transition-colors break-all">
+                                        {websiteLabel(website)} ↗
+                                    </a>
+                                )}
                                 <Link href="/authors" className="hover:text-foreground transition-colors">
                                     all authors →
                                 </Link>
