@@ -7,6 +7,7 @@ import { CLI, PKGS, SETUP_CMD, type Pkg } from "@/lib/install";
 import { SideRulers } from "../home/SideRulers";
 import Link from "next/link";
 import { SKILL_CATEGORIES, skillPath, type Skill, type SkillCategory } from "@/lib/skills";
+import { SkillCounts } from "./SkillCounts";
 import { authorPath, avatarUrl } from "@/lib/authors";
 
 /** Skill name → its author's login and whether the credit is verified. */
@@ -42,7 +43,7 @@ const Check = ({ on }: { on: boolean }) => (
  * (tick to select), and a sticky dark command builder that turns the selection and the
  * chosen target agents into one copyable install command.
  */
-export default function SkillCatalog({ skills, agents, owners }: { skills: Skill[]; agents: { id: string; name: string }[]; owners: Owners }) {
+export default function SkillCatalog({ skills, agents, owners, skillsSh = {} }: { skills: Skill[]; agents: { id: string; name: string }[]; owners: Owners; skillsSh?: Record<string, number> }) {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
     const [picked, setPicked] = useState<string[]>([]);
@@ -189,9 +190,7 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
                                                 </Link>
                                             )}
                                             <span aria-hidden className="text-muted-foreground/40">·</span>
-                                            <span className="tabular-nums shrink-0">
-                                                {s.files.length} file{s.files.length === 1 ? "" : "s"}
-                                            </span>
+                                            <SkillCounts id={s.id} skillsSh={skillsSh[s.id]} downloads={false} className="shrink-0" />
                                             <Link href={skillPath(s.id)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>
                                                 details →
                                             </Link>

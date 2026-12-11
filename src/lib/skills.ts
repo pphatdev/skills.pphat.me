@@ -203,6 +203,49 @@ export async function getSkillBody(skill: Skill): Promise<string> {
     return md.replace(/^---[\s\S]*?\n---\r?\n?/, "").trim();
 }
 
+/**
+ * Every file of a skill as `.zip` entries under `<name>/`, read from raw.githubusercontent at
+ * build time; null when any file can't be read (so a partial zip is never published).
+ */
+export async function getSkillZipEntries(skill: Skill): Promise<{ path: string; data: Uint8Array }[] | null> {
+    const entries = await Promise.all(
+        skill.files.map(async f => {
+            try {
+                const res = await fetch(`${RAW_BASE}/${SKILLS_DIR}/${skill.folder}/${f.split("/").map(encodeURIComponent).join("/")}`, { cache: "force-cache" });
+                return res.ok ? { path: `${skill.name}/${f}`, data: new Uint8Array(await res.arrayBuffer()) } : null;
+            } catch {
+                return null;
+            }
+        })
+    );
+    return entries.every(e => e !== null) ? (entries as { path: string; data: Uint8Array }[]) : null;
+}
+
+/* ---------- install counts ---------- */
+
+/**
+ * Installs counted by skills.sh (its `npx skills` CLI), by skill id, read at build time.
+ * skills.sh keys them by bare name, so a count goes to a skill only when one owner has that
+ * name. Installs through `pphat` are counted by this site's own /api/stats instead.
+ */
+export async function getSkillsShInstalls(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const text = await fetchText(`https://skills.sh/api/search?q=${encodeURIComponent(SKILLS_REPO)}`, { headers: { Accept: "application/json" } });
+    let rows: { source?: unknown; skillId?: unknown; installs?: unknown }[] = [];
+    try {
+        rows = text ? ((JSON.parse(text) as { skills?: typeof rows }).skills ?? []) : [];
+    } catch {
+        return out;
+    }
+    const skills = await getSkills();
+    for (const r of rows) {
+        if (r.source !== SKILLS_REPO || typeof r.skillId !== "string" || typeof r.installs !== "number" || r.installs <= 0) continue;
+        const named = skills.filter(s => s.name === r.skillId);
+        if (named.length === 1) out.set(named[0].id, r.installs);
+    }
+    return out;
+}
+
 /* ---------- agent logos ---------- */
 
 /** Simple Icons (CC0) marks, pinned to the same major as the brand-colour data in lib/icons. */

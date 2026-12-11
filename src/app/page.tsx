@@ -5,7 +5,7 @@ import SkillCatalog, { type Owners } from "@/components/skills/SkillCatalog";
 import { getCredit } from "@/lib/authors";
 import SkillTargets from "@/components/skills/SkillTargets";
 import { SITE_URL } from "@/lib/site";
-import { SKILL_AGENTS, getAgentBrands, getSkills, skillPath, type Skill } from "@/lib/skills";
+import { SKILL_AGENTS, getAgentBrands, getSkills, getSkillsShInstalls, skillPath, type Skill } from "@/lib/skills";
 
 /** Agents offered as `-a` toggles in the builder; the full list is in the targets table. */
 const BUILDER_AGENTS = ["claude", "cursor", "copilot", "codex", "gemini", "windsurf", "cline", "opencode"];
@@ -83,7 +83,7 @@ export default async function SkillsPage() {
                 strip={<SkillMarquee id="all-skills" reverse skills={marquee.slice(0, half)} />}
             />
             <SkillMarquee skills={marquee.length > 1 ? marquee.slice(half) : marquee} className="border-b border-border/60" />
-            <SkillCatalog skills={skills} owners={owners} agents={SKILL_AGENTS.filter(a => BUILDER_AGENTS.includes(a.id)).map(({ id, name }) => ({ id, name }))} />
+            <SkillCatalog skills={skills} owners={owners} skillsSh={Object.fromEntries(await getSkillsShInstalls())} agents={SKILL_AGENTS.filter(a => BUILDER_AGENTS.includes(a.id)).map(({ id, name }) => ({ id, name }))} />
             <SkillTargets />
         </main>
     );
