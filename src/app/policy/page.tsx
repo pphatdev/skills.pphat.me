@@ -175,7 +175,14 @@ export default function PolicyPage() {
             </dl>
           </header>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)] gap-10 lg:gap-14">
+          <div className="relative grid grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)] gap-10 lg:gap-14">
+            {/* a tape ruler drifting downward in the gap between the contents and the text */}
+            <div
+              aria-hidden
+              className="hidden lg:block absolute inset-y-0 left-[13rem] w-10"
+            >
+              <SideRulers edges="right" scroll reverse />
+            </div>
             {/* contents */}
             <nav
               aria-label="On this page"

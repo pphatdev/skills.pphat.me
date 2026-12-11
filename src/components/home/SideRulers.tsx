@@ -23,8 +23,8 @@ const LABEL = "hidden md:block absolute font-mono text-[9px] leading-none text-m
  *  - edges="top" / "bottom": along that one edge only.
  *  - edges="left" / "right": down that one edge only.
  * `scroll` runs the ruler like a tape, its numbers counting on: the right edge drifts
- * upward (like the right ruler on the hero backdrop), the top edge drifts left → right,
- * or right → left with `reverse`.
+ * upward (like the right ruler on the hero backdrop), or downward with `reverse`; the top
+ * edge drifts left → right, or right → left with `reverse`.
  * It holds still under reduced motion.
  */
 export function SideRulers({
@@ -36,7 +36,7 @@ export function SideRulers({
     scroll?: boolean;
     reverse?: boolean;
 }) {
-    if (scroll && edges === "right") return <ScrollingRuler />;
+    if (scroll && edges === "right") return <ScrollingRuler reverse={reverse} />;
     if (scroll && edges === "top") return <ScrollingRuler horizontal reverse={reverse} />;
     return <StaticRulers edges={edges} />;
 }
@@ -46,8 +46,8 @@ const SPEED = 18;
 
 /**
  * A ruler that drifts forever; labels count on as each major tick passes.
- * Vertical: down the right edge, moving up. Horizontal: along the top edge, moving right
- * (or left, with `reverse`).
+ * Vertical: down the right edge, moving up (or down, with `reverse`). Horizontal: along
+ * the top edge, moving right (or left, with `reverse`).
  */
 function ScrollingRuler({ horizontal = false, reverse = false }: { horizontal?: boolean; reverse?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
@@ -76,7 +76,7 @@ function ScrollingRuler({ horizontal = false, reverse = false }: { horizontal?: 
                 lastBase = b;
                 setBase(b);
             }
-            if (tape.current) tape.current.style.transform = horizontal ? `translateX(${reverse ? -(shift - b) : shift - b}px)` : `translateY(${-(shift - b)}px)`;
+            if (tape.current) tape.current.style.transform = horizontal ? `translateX(${reverse ? -(shift - b) : shift - b}px)` : `translateY(${reverse ? shift - b : -(shift - b)}px)`;
         };
         const start = () => {
             if (raf || !visible || document.hidden) return;
@@ -130,15 +130,19 @@ function ScrollingRuler({ horizontal = false, reverse = false }: { horizontal?: 
         );
     }
 
+    // Upward: the tape starts at the edge and numbers rise downward, new ones entering at
+    // the bottom. Downward (reverse): it starts one major above the edge, numbers fall
+    // downward and new, higher ones enter at the top.
+    const bottom = Math.ceil(length / MAJOR) * MAJOR + MAJOR;
     return (
         <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none select-none">
             <div className="absolute right-0 inset-y-0 w-12 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_40px,black_calc(100%-40px),transparent)]">
-                <div ref={tape} className="absolute inset-x-0 top-0 will-change-transform" style={{ height: length + MAJOR }}>
+                <div ref={tape} className="absolute inset-x-0 will-change-transform" style={{ top: reverse ? -MAJOR : 0, height: length + MAJOR }}>
                     <span className="absolute right-0 inset-y-0" style={ticks("down", 5, GAP)} />
                     <span className="absolute right-0 inset-y-0" style={ticks("down", 10, MAJOR)} />
                     {marks.map(y => (
                         <span key={y} className={`${LABEL} right-3.5 -translate-y-1/2`} style={{ top: y }}>
-                            {String(y + base).padStart(4, "0")}
+                            {String(reverse ? bottom - y + base : y + base).padStart(4, "0")}
                         </span>
                     ))}
                 </div>
