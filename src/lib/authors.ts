@@ -82,3 +82,36 @@ export async function getAuthor(login: string): Promise<Author | undefined> {
 
 export const authorPath = (login: string) => `/authors/${login.toLowerCase()}`;
 export const avatarUrl = (login: string, size = 96) => `https://avatars.githubusercontent.com/${login}?size=${size}`;
+
+/**
+ * The website on an author's GitHub profile (the `blog` field) as an http(s) URL, or null.
+ * GitHub stores whatever was typed, often without a scheme, so `example.com` becomes
+ * `https://example.com`; anything that isn't a plain web address is dropped.
+ */
+export function profileWebsite(blog: unknown): string | null {
+    if (typeof blog !== "string" || !blog.trim() || blog.length > 255) return null;
+    const raw = blog.trim();
+    try {
+        const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+        if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname.includes(".") || url.username || url.password) return null;
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+/** The address as shown: no scheme, no `www.`, no trailing slash. */
+export const websiteLabel = (href: string) => href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+
+/** An author's website from their GitHub profile, or null when unset or GitHub can't be reached. */
+export async function getAuthorWebsite(login: string): Promise<string | null> {
+    if (!LOGIN_RE.test(login)) return null;
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
+    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    try {
+        const res = await fetch(`https://api.github.com/users/${login}`, { ...FETCH_CACHE, headers });
+        return res.ok ? profileWebsite(((await res.json()) as { blog?: unknown }).blog) : null;
+    } catch {
+        return null;
+    }
+}
