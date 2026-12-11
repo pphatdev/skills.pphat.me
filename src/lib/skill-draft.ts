@@ -368,7 +368,7 @@ export type LocalScan = { root: string; source: LocalSource; skills: FoundSkill[
 /** Files over this size are left out of a local folder (and its .zip). */
 export const LOCAL_FILE_MAX = 1_000_000;
 
-const skippedPath = (rel: string) => rel.split("/").some(s => s === ".git" || s === "node_modules" || s === "__MACOSX");
+const skippedPath = (rel: string) => rel.split("/").some(s => SKIPPED_DIRS.has(s));
 
 /** The skills among files already keyed by their path relative to `root`. */
 async function scanFiles(root: string, source: LocalSource, files: Map<string, File>): Promise<LocalScan> {
@@ -395,14 +395,27 @@ async function scanFiles(root: string, source: LocalSource, files: Map<string, F
  */
 export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
     const root = picked[0]?.webkitRelativePath.split("/")[0] ?? "";
+    return scanLocalEntries(
+        root,
+        picked.map(f => [f.webkitRelativePath.split("/").slice(1).join("/") || f.name, f])
+    );
+}
+
+/**
+ * The skills among files read from a folder some other way (dropped, or picked with
+ * showDirectoryPicker), each keyed by its path relative to the folder `root`.
+ */
+export async function scanLocalEntries(root: string, entries: Iterable<[string, File]>): Promise<LocalScan> {
     const files = new Map<string, File>();
-    for (const f of picked) {
-        const rel = f.webkitRelativePath.split("/").slice(1).join("/") || f.name;
+    for (const [rel, f] of entries) {
         if (skippedPath(rel) || f.size > LOCAL_FILE_MAX) continue;
         files.set(rel, f);
     }
     return scanFiles(root, { kind: "folder", label: "on this device" }, files);
 }
+
+/** Folders never walked when reading a folder: `skippedPath` would drop their files anyway. */
+export const SKIPPED_DIRS = new Set([".git", "node_modules", "__MACOSX"]);
 
 /**
  * The skills in a .zip, unpacked in the browser. One folder wrapping everything (as in a
