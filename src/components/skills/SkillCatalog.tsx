@@ -59,12 +59,12 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return skills.filter(s => (filter === "all" || s.category === filter) && (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q) || (owners[s.name]?.login.toLowerCase() ?? "").includes(q.replace(/^@/, ""))));
+        return skills.filter(s => (filter === "all" || s.category === filter) && (!q || s.name.includes(q) || s.description.toLowerCase().includes(q) || (s.role ?? "").toLowerCase().includes(q) || (owners[s.id]?.login.toLowerCase() ?? "").includes(q.replace(/^@/, ""))));
     }, [skills, query, filter, owners]);
 
     const toggle = (list: string[], set: (v: string[]) => void, id: string) => set(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
     // Keep the command in catalog order, not click order, so it reads predictably.
-    const pickedOrdered = skills.map(s => s.name).filter(n => picked.includes(n));
+    const pickedOrdered = skills.map(s => s.id).filter(n => picked.includes(n));
     const command = buildCommand(pkg, pickedOrdered, agents.map(a => a.id).filter(id => targets.includes(id)));
     const invocable = skills.filter(s => s.invocable).length;
 
@@ -148,16 +148,16 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
                     {shown.length ? (
                         <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 min-[112rem]:grid-cols-4 gap-px bg-border">
                             {shown.map(s => {
-                                const on = picked.includes(s.name);
+                                const on = picked.includes(s.id);
                                 const n = skills.indexOf(s) + 1;
                                 return (
-                                    <li key={s.name} className={`group relative flex flex-col bg-background transition-colors ${on ? "bg-muted/50" : "hover:bg-muted/25"}`}>
+                                    <li key={s.id} className={`group relative flex flex-col bg-background transition-colors ${on ? "bg-muted/50" : "hover:bg-muted/25"}`}>
                                         {on && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-foreground" />}
                                         <button
                                             type="button"
                                             role="checkbox"
                                             aria-checked={on}
-                                            onClick={() => toggle(picked, setPicked, s.name)}
+                                            onClick={() => toggle(picked, setPicked, s.id)}
                                             className="flex flex-col gap-3 flex-1 p-5 text-left cursor-pointer"
                                         >
                                             <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -175,24 +175,24 @@ export default function SkillCatalog({ skills, agents, owners }: { skills: Skill
                                             <span className="text-[13px] leading-relaxed text-muted-foreground line-clamp-3">{s.description}</span>
                                         </button>
                                         <div className="flex items-center gap-3 px-5 h-10 border-t border-dashed border-border font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                                            {owners[s.name] && (
+                                            {owners[s.id] && (
                                                 <Link
-                                                    href={authorPath(owners[s.name].login)}
+                                                    href={authorPath(owners[s.id].login)}
                                                     className="group/owner flex items-center gap-2 min-w-0 normal-case tracking-normal text-[11px] hover:text-foreground transition-colors"
-                                                    aria-label={`Skills by @${owners[s.name].login}`}
-                                                    title={owners[s.name].verified ? "Verified author" : "Unverified: credited to the source repo's owner"}
+                                                    aria-label={`Skills by @${owners[s.id].login}`}
+                                                    title={owners[s.id].verified ? "Verified author" : "Unverified: credited to the source repo's owner"}
                                                 >
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                    <img src={avatarUrl(owners[s.name].login, 40)} alt="" width={16} height={16} loading="lazy" className="w-4 h-4 shrink-0 border border-border grayscale group-hover/owner:grayscale-0 transition-[filter]" />
-                                                    <span className="truncate">@{owners[s.name].login}</span>
-                                                    {owners[s.name].verified && <span aria-label="verified" className="text-primary">✓</span>}
+                                                    <img src={avatarUrl(owners[s.id].login, 40)} alt="" width={16} height={16} loading="lazy" className="w-4 h-4 shrink-0 border border-border grayscale group-hover/owner:grayscale-0 transition-[filter]" />
+                                                    <span className="truncate">@{owners[s.id].login}</span>
+                                                    {owners[s.id].verified && <span aria-label="verified" className="text-primary">✓</span>}
                                                 </Link>
                                             )}
                                             <span aria-hidden className="text-muted-foreground/40">·</span>
                                             <span className="tabular-nums shrink-0">
                                                 {s.files.length} file{s.files.length === 1 ? "" : "s"}
                                             </span>
-                                            <Link href={skillPath(s.name)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>
+                                            <Link href={skillPath(s.id)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>
                                                 details →
                                             </Link>
                                             <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors" aria-label={`${s.name} source on GitHub`}>

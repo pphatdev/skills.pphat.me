@@ -75,13 +75,18 @@ function wrap(text: string, width = 78): string[] {
 
 export type Issue = { field: keyof SkillDraft; message: string };
 
-/** Problems that would stop the CLI or the catalog from reading the skill. */
-export function validate(d: SkillDraft, taken: string[]): Issue[] {
+/**
+ * Problems that would stop the CLI or the catalog from reading the skill. `taken` holds the
+ * catalog's skill ids (`owner/name`); a name only clashes under the same owner, so the check
+ * runs once the owner is known (the repo's owner for an import, else the signed-in login).
+ */
+export function validate(d: SkillDraft, taken: string[], owner?: string | null): Issue[] {
+    const id = owner ? `${owner}/${d.name}`.toLowerCase() : null;
     const out: Issue[] = [];
     if (!d.name) out.push({ field: "name", message: "Give the skill a name." });
     else if (!NAME_RE.test(d.name)) out.push({ field: "name", message: "Use lowercase letters, digits and hyphens, starting with a letter or digit." });
     else if (d.name.length > NAME_MAX) out.push({ field: "name", message: `Keep the name under ${NAME_MAX} characters.` });
-    else if (taken.includes(d.name)) out.push({ field: "name", message: `"${d.name}" already exists in the catalog. Pick another name.` });
+    else if (id && taken.some(t => t.toLowerCase() === id)) out.push({ field: "name", message: `"${owner}/${d.name}" already exists in the catalog. Pick another name.` });
     if (d.description.trim().length < 20) out.push({ field: "description", message: "Say when an agent should load this skill (at least 20 characters)." });
     else if (d.description.length > DESCRIPTION_MAX) out.push({ field: "description", message: `Keep the description under ${DESCRIPTION_MAX} characters.` });
     if (d.body !== null) {
@@ -119,7 +124,8 @@ export function toSkillMd(d: SkillDraft): string {
 }
 
 /** Path of the new file in the skills repo. */
-export const skillFilePath = (name: string) => `.agents/skills/${name || "my-skill"}/SKILL.md`;
+/** Where the bot files the skill: under the author's GitHub handle. */
+export const skillFilePath = (name: string, owner?: string | null) => `.agents/skills/${owner || "<your-handle>"}/${name || "my-skill"}/SKILL.md`;
 
 /* ---------- submission issues ----------
  * Submitting opens one of the issue forms in pphatdev/skills, filled in from the page.
@@ -134,7 +140,7 @@ function issueUrl(template: string, fields: Record<string, string>): string {
     return `${ISSUE_NEW}?${new URLSearchParams({ template, ...fields }).toString()}`;
 }
 
-/** [New]: the SKILL.md is pasted into the issue; the bot writes it to .agents/skills/<name>/. */
+/** [New]: the SKILL.md is pasted into the issue; the bot writes it to .agents/skills/<submitter>/<name>/. */
 export function newIssueUrl(d: SkillDraft, md: string = toSkillMd(d)): string {
     const name = d.name || "my-skill";
     return issueUrl("1-new-skill.yml", { title: `[New]: ${name}`, name, skill: md });
@@ -562,16 +568,16 @@ export function bulkRows(scan: ScanResult, taken: string[]): BulkRow[] {
     return scan.skills.map(found => {
         const draft = fromSkillMd(found.md, found.folder);
         // an imported body stands in for purpose / workflow, so only those checks matter here
-        return { found, draft, issues: validate(draft, taken) };
+        return { found, draft, issues: validate(draft, taken, scan.ref.owner) };
     });
 }
 
 /**
  * Every file of the chosen skills, read from raw.githubusercontent and laid out as
- * `<name>/<file>` (the folders to drop into `.agents/skills/`). Files over 1 MB are skipped.
+ * `<owner>/<name>/<file>` (the folders to drop into `.agents/skills/`). Files over 1 MB are skipped.
  */
 export async function bulkFiles(scan: ScanResult, rows: BulkRow[], onProgress?: (done: number, total: number) => void): Promise<ZipEntry[]> {
-    const jobs = rows.flatMap(r => r.found.paths.map(rel => ({ name: r.draft.name, src: r.found.dir ? `${r.found.dir}/${rel}` : rel, rel })));
+    const jobs = rows.flatMap(r => r.found.paths.map(rel => ({ name: `${scan.ref.owner}/${r.draft.name}`, src: r.found.dir ? `${r.found.dir}/${rel}` : rel, rel })));
     let done = 0;
     const out = await Promise.all(
         jobs.map(async j => {

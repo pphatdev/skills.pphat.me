@@ -12,7 +12,7 @@ import { REGISTRY_URL } from "@/lib/site";
 import registryPkg from "@pphatdev/registry/package.json";
 
 const REPO = "pphatdev/skills";
-type Specimen = Pick<Skill, "name" | "description" | "invocable" | "files" | "category">;
+type Specimen = Pick<Skill, "name" | "id" | "folder" | "description" | "invocable" | "files" | "category">;
 
 /**
  * Skills page hero as a technical drawing: a blueprint backdrop and drawing title strip,

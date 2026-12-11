@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { skillPath, type Skill } from "@/lib/skills";
 
-type Item = Pick<Skill, "name" | "category" | "invocable">;
+type Item = Pick<Skill, "name" | "id" | "category" | "invocable">;
 
 /** Each half of a track must be wider than the viewport, so short lists repeat until it is. */
 const MIN_ITEMS = 14;
@@ -24,7 +24,7 @@ function Track({ items, reverse, duration }: { items: Item[]; reverse?: boolean;
                 {[...half, ...half].map((s, i) => (
                     <li key={i} aria-hidden={i >= half.length || undefined} className="flex items-center border-r border-border/60">
                         <Link
-                            href={skillPath(s.name)}
+                            href={skillPath(s.id)}
                             tabIndex={i >= half.length ? -1 : undefined}
                             className="group/chip flex items-center gap-3 px-6 py-4 font-mono text-sm text-muted-foreground hover:text-foreground hover:bg-card/60 transition-colors whitespace-nowrap"
                         >

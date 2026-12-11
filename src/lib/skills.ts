@@ -3,7 +3,8 @@ import { fitInk, getBrandColor } from "./brand";
 /**
  * Build-time access to the pphatdev/skills registry for the /skills page.
  * Reads the repo tree once (GitHub API), then each `SKILL.md` from raw.githubusercontent,
- * mirroring how the CLI discovers skills: every folder in `.agents/skills/` with a SKILL.md.
+ * mirroring how the CLI discovers skills: `.agents/skills/<owner>/<skill>/SKILL.md`, where the
+ * owner folder is the author's GitHub handle (a flat `.agents/skills/<skill>/` still reads).
  */
 
 export const SKILLS_REPO = "pphatdev/skills";
@@ -18,6 +19,10 @@ export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
 
 export type Skill = {
     name: string;
+    /** GitHub handle of the folder the skill lives under; null for a flat (legacy) skill. */
+    owner: string | null;
+    /** `owner/name`, or `name` for a flat skill: how it's linked and picked with `--skill`. */
+    id: string;
     description: string;
     /** Shows up as a slash command in agents that support it (`user-invocable: true`). */
     invocable: boolean;
@@ -28,7 +33,7 @@ export type Skill = {
     title: string;
     /** Paths relative to the skill folder, SKILL.md first. */
     files: string[];
-    /** Folder under `.agents/skills/` (usually the same as `name`). */
+    /** Folder under `.agents/skills/`: `owner/name` (or a flat skill's own folder). */
     folder: string;
     /** Source folder on GitHub. */
     url: string;
@@ -122,29 +127,53 @@ async function getTree(): Promise<string[]> {
     return paths;
 }
 
+
+const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+const OWNER_RE = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/;
+
+/**
+ * Skill folders under `.agents/skills/` from the repo's file list: `<owner>/<skill>/` with a
+ * SKILL.md, or a flat `<skill>/` one. Each file goes to the folder it sits in.
+ */
+export function skillFolders(paths: string[], prefix = `${SKILLS_DIR}/`): Map<string, string[]> {
+    const rels = paths.filter(p => p.startsWith(prefix)).map(p => p.slice(prefix.length));
+    const roots = new Set<string>();
+    for (const rel of rels) {
+        const segs = rel.split("/");
+        if (segs.some(seg => !seg || seg.startsWith("."))) continue;
+        if (segs.length === 2 && segs[1] === "SKILL.md") roots.add(segs[0]);
+        else if (segs.length === 3 && segs[2] === "SKILL.md" && OWNER_RE.test(segs[0])) roots.add(`${segs[0]}/${segs[1]}`);
+    }
+    // a flat skill's own subfolders aren't skills of an owner named after it
+    for (const r of [...roots]) if (r.includes("/") && roots.has(r.split("/")[0])) roots.delete(r);
+    const byFolder = new Map<string, string[]>([...roots].map(r => [r, []]));
+    for (const rel of rels) {
+        const segs = rel.split("/");
+        const root = roots.has(`${segs[0]}/${segs[1]}`) ? `${segs[0]}/${segs[1]}` : roots.has(segs[0]) ? segs[0] : null;
+        if (root) byFolder.get(root)!.push(rel.slice(root.length + 1));
+    }
+    return byFolder;
+}
+
 let skillsPromise: Promise<Skill[]> | null = null;
 
-/** Every installable skill in pphatdev/skills, sorted by name. */
+/** Every installable skill in pphatdev/skills, sorted by name, then owner. */
 export function getSkills(): Promise<Skill[]> {
     skillsPromise ??= (async () => {
         const prefix = `${SKILLS_DIR}/`;
-        const byFolder = new Map<string, string[]>();
-        for (const path of await getTree()) {
-            if (!path.startsWith(prefix)) continue;
-            const [folder, ...rest] = path.slice(prefix.length).split("/");
-            if (!folder || folder.startsWith(".") || rest.length === 0) continue;
-            byFolder.set(folder, [...(byFolder.get(folder) ?? []), rest.join("/")]);
-        }
-
         const skills = await Promise.all(
-            [...byFolder].map(async ([folder, files]): Promise<Skill | null> => {
-                if (!files.includes("SKILL.md")) return null;
+            [...skillFolders(await getTree(), prefix)].map(async ([folder, files]): Promise<Skill> => {
                 const md = (await fetchText(`${RAW_BASE}/${prefix}${folder}/SKILL.md`)) ?? "";
                 const fm = parseFrontmatter(md);
-                const name = /^[a-z0-9][a-z0-9-]*$/.test(fm.name ?? "") ? fm.name : folder;
+                const [first, second] = folder.split("/");
+                const owner = second ? first : null;
+                const leaf = second ?? first;
+                const name = NAME_RE.test(fm.name ?? "") ? fm.name : leaf;
                 const body = md.replace(/^---[\s\S]*?\n---/, "");
                 return {
                     name,
+                    owner,
+                    id: owner ? `${owner}/${name}` : name,
                     description: fm.description ?? "",
                     invocable: fm["user-invocable"] === "true",
                     ...readCategory(body),
@@ -155,17 +184,17 @@ export function getSkills(): Promise<Skill[]> {
                 };
             })
         );
-        return skills.filter((s): s is Skill => s !== null).sort((a, b) => a.name.localeCompare(b.name));
+        return skills.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     })();
     return skillsPromise;
 }
 
-/** On-site path of a skill's detail page. */
-export const skillPath = (name: string) => `/skills/${name}`;
+/** On-site path of a skill's detail page, from its id (`owner/name`). */
+export const skillPath = (id: string) => `/skills/${id}`;
 
-/** One skill by name, or undefined. */
-export async function getSkill(name: string): Promise<Skill | undefined> {
-    return (await getSkills()).find(s => s.name === name);
+/** One skill by owner and name, or undefined. */
+export async function getSkill(owner: string, name: string): Promise<Skill | undefined> {
+    return (await getSkills()).find(s => s.owner === owner && s.name === name);
 }
 
 /** The SKILL.md body (frontmatter removed) of a skill; "" when it can't be fetched. */

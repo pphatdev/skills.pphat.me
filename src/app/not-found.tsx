@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default async function NotFound() {
     const skills = await getSkills();
     const destinations: Destination[] = [
-        ...skills.map(s => ({ path: skillPath(s.name), label: s.description.replace(/\s+/g, " ").trim() })),
+        ...skills.map(s => ({ path: skillPath(s.id), label: s.description.replace(/\s+/g, " ").trim() })),
         { path: "/submit", label: "Submit a skill" },
         { path: "/authors", label: "Everyone who wrote a skill" },
     ];

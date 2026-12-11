@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 /** Submit a skill: the form and live SKILL.md preview, submitted as an issue a bot validates and publishes. */
 export default async function SubmitPage() {
     const skills = await getSkills();
-    const taken = skills.map(s => s.name);
-    const items = skills.map(({ name, category, invocable }) => ({ name, category, invocable }));
+    const taken = skills.map(s => s.id);
+    const items = skills.map(({ name, id, category, invocable }) => ({ name, id, category, invocable }));
     return (
         <main className="flex-1 relative">
             <section className="relative py-12 sm:py-16">
