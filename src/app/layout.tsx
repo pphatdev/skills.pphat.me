@@ -1,34 +1,11 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono, Bitcount_Grid_Double } from "next/font/google";
 import "./globals.css";
+import { FONT_VARIABLES } from "./fonts";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { REGISTRY_URL, SITE_URL } from "@/lib/site";
-
-const jakarta = Plus_Jakarta_Sans({
-    subsets: ["latin"],
-    weight: ["400", "500", "600", "700", "800"],
-    variable: "--font-sans",
-});
-
-/** Dot-matrix display face: headings, stat numbers and the ស./SKIllS wordmark. */
-const bitcount = Bitcount_Grid_Double({
-    subsets: ["latin"],
-    weight: ["400"],
-    variable: "--font-display",
-    // next/font has no metrics for this pixel face, so it can't size a fallback (it warns
-    // on every build). Opt out and fall back to a monospace, the closest shape.
-    adjustFontFallback: false,
-    fallback: ["ui-monospace", "monospace"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-    subsets: ["latin"],
-    weight: ["400", "500", "600", "700", "800"],
-    variable: "--font-mono",
-});
 
 const DESCRIPTION = "Free SKILL.md playbooks for AI coding agents (Claude Code, Cursor, GitHub Copilot and more), installed with the @pphatdev/registry CLI: pphat add skill pphatdev/skills.";
 
@@ -88,7 +65,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     return (
         <html
             lang="en"
-            className={`${jakarta.variable} ${jetbrainsMono.variable} ${bitcount.variable} h-full scroll-smooth motion-reduce:scroll-auto scroll-pt-20 antialiased`}
+            className={`${FONT_VARIABLES} h-full scroll-smooth motion-reduce:scroll-auto scroll-pt-20 antialiased`}
             data-scroll-behavior="smooth"
             suppressHydrationWarning
         >
