@@ -1,4 +1,5 @@
 import { SKILLS_BRANCH, SKILLS_REPO, getSkills, type Skill } from "./skills";
+import { FETCH_CACHE, buildOnce } from "./site";
 
 /**
  * Who wrote each skill, from `.agents/authors.json` in pphatdev/skills. The submission bot
@@ -29,34 +30,29 @@ export type Author = { login: string; skills: Skill[]; verified: number };
 
 type RawEntry = { author?: unknown; verified?: unknown; submittedBy?: unknown; issue?: unknown; source?: unknown };
 
-let creditsPromise: Promise<Map<string, Credit>> | undefined;
-
 /** Skill id → credit, for every skill in authors.json with a valid login. */
-function getCreditMap(): Promise<Map<string, Credit>> {
-    creditsPromise ??= (async () => {
-        const map = new Map<string, Credit>();
-        try {
-            const res = await fetch(AUTHORS_URL, { cache: "force-cache" });
-            if (!res.ok) return map;
-            const data = (await res.json()) as Record<string, RawEntry>;
-            for (const [name, e] of Object.entries(data ?? {})) {
-                if (!e || typeof e.author !== "string" || !LOGIN_RE.test(e.author)) continue;
-                const src = e.source as Credit["source"] | undefined;
-                map.set(name, {
-                    author: e.author,
-                    verified: e.verified === true,
-                    submittedBy: typeof e.submittedBy === "string" && LOGIN_RE.test(e.submittedBy) && e.submittedBy !== e.author ? e.submittedBy : undefined,
-                    issue: typeof e.issue === "number" ? e.issue : undefined,
-                    source: src && typeof src.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(src.repo) ? src : undefined,
-                });
-            }
-        } catch {
-            /* no file yet, or bad JSON: everyone falls back to the repo owner */
+const getCreditMap: () => Promise<Map<string, Credit>> = buildOnce(async () => {
+    const map = new Map<string, Credit>();
+    try {
+        const res = await fetch(AUTHORS_URL, FETCH_CACHE);
+        if (!res.ok) return map;
+        const data = (await res.json()) as Record<string, RawEntry>;
+        for (const [name, e] of Object.entries(data ?? {})) {
+            if (!e || typeof e.author !== "string" || !LOGIN_RE.test(e.author)) continue;
+            const src = e.source as Credit["source"] | undefined;
+            map.set(name, {
+                author: e.author,
+                verified: e.verified === true,
+                submittedBy: typeof e.submittedBy === "string" && LOGIN_RE.test(e.submittedBy) && e.submittedBy !== e.author ? e.submittedBy : undefined,
+                issue: typeof e.issue === "number" ? e.issue : undefined,
+                source: src && typeof src.repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(src.repo) ? src : undefined,
+            });
         }
-        return map;
-    })();
-    return creditsPromise;
-}
+    } catch {
+        /* no file yet, or bad JSON: everyone falls back to the repo owner */
+    }
+    return map;
+});
 
 const creditOf = (credits: Map<string, Credit>, s: Skill): Credit => credits.get(s.id) ?? credits.get(s.name) ?? { author: s.owner ?? REPO_OWNER, verified: true };
 
