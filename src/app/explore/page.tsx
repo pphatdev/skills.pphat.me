@@ -44,7 +44,7 @@ export default async function ExplorePage() {
     return (
         <main className="flex-1 relative">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-            <section className="relative container mx-auto max-w-5xl px-4 sm:px-6 py-12 sm:py-16">
+            <section className="relative container mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16">
                 <ContentRulers />
                 <nav aria-label="Breadcrumb" className="mb-8 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
                     <ol className="flex flex-wrap items-center gap-2">
