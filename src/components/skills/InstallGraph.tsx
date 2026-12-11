@@ -178,7 +178,7 @@ function Logo({ agent, x, y, size, id }: { agent?: AgentMark; x: number; y: numb
  * The skills in the status bar are tabs: click one to replay its install.
  */
 export default function InstallGraph({
-    runner,
+    command,
     repo,
     total,
     agents,
@@ -189,7 +189,8 @@ export default function InstallGraph({
     onPick,
     onHover,
 }: {
-    runner: string;
+    /** How the CLI is called, e.g. "npx pphat". */
+    command: string;
     repo: string;
     total: number;
     agents: number;
@@ -206,7 +207,7 @@ export default function InstallGraph({
     const current = specimens[focus];
     const name = current?.name ?? "skill";
     const nFiles = current?.files.length ?? 0;
-    const cmd = `${runner} pphat add skill ${repo} --skill ${name} -a ${TARGETS.map(t => t[0]).join(" ")}`;
+    const cmd = `${command} add skill ${repo} --skill ${name} -a ${TARGETS.map(t => t[0]).join(" ")}`;
     const currentStep = STEPS[step] ?? STEPS[STEPS.length - 1];
     const stage = currentStep.stage;
     const activeAgent = currentStep.agent ?? -1;
@@ -317,7 +318,7 @@ export default function InstallGraph({
             <div className="relative flex items-start gap-2 px-4 pt-3.5 pb-3 pr-14 border-b border-dashed border-code-border text-[11px] leading-[1.7]">
                 <span className="shrink-0 text-primary select-none">$</span>
                 <code className="min-w-0 break-words">
-                    {runner} pphat add skill {repo} <span className="text-code-muted">--skill</span> <span style={{ color: SKY }}>{name}</span> <span className="text-code-muted">-a</span> {TARGETS.map(t => t[0]).join(" ")}
+                    {command} add skill {repo} <span className="text-code-muted">--skill</span> <span style={{ color: SKY }}>{name}</span> <span className="text-code-muted">-a</span> {TARGETS.map(t => t[0]).join(" ")}
                 </code>
                 <span className="absolute right-3 top-2.5">
                     <CopyButton text={cmd} label={`Copy: ${cmd}`} />
