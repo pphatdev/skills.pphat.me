@@ -807,7 +807,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                         />
                     </Field>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-7">
+                    <div className="grid grid-cols-1 gap-7">
                         <Field n={4} label="category">
                             <div className="flex flex-wrap border-l border-t border-border">
                                 {CATEGORY_OPTIONS.map(c => (
