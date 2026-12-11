@@ -1,4 +1,5 @@
 import { fitInk, getBrandColor } from "./brand";
+import { FETCH_CACHE, buildOnce } from "./site";
 
 /**
  * Build-time access to the pphatdev/skills registry for the /skills page.
@@ -100,7 +101,7 @@ function readCategory(body: string): { category: SkillCategory; role: string | n
 
 async function fetchText(url: string, init?: RequestInit): Promise<string | null> {
     try {
-        const res = await fetch(url, { cache: "force-cache", ...init });
+        const res = await fetch(url, { ...FETCH_CACHE, ...init });
         return res.ok ? await res.text() : null;
     } catch {
         return null;
@@ -155,39 +156,34 @@ export function skillFolders(paths: string[], prefix = `${SKILLS_DIR}/`): Map<st
     return byFolder;
 }
 
-let skillsPromise: Promise<Skill[]> | null = null;
-
 /** Every installable skill in pphatdev/skills, sorted by name, then owner. */
-export function getSkills(): Promise<Skill[]> {
-    skillsPromise ??= (async () => {
-        const prefix = `${SKILLS_DIR}/`;
-        const skills = await Promise.all(
-            [...skillFolders(await getTree(), prefix)].map(async ([folder, files]): Promise<Skill> => {
-                const md = (await fetchText(`${RAW_BASE}/${prefix}${folder}/SKILL.md`)) ?? "";
-                const fm = parseFrontmatter(md);
-                const [first, second] = folder.split("/");
-                const owner = second ? first : null;
-                const leaf = second ?? first;
-                const name = NAME_RE.test(fm.name ?? "") ? fm.name : leaf;
-                const body = md.replace(/^---[\s\S]*?\n---/, "");
-                return {
-                    name,
-                    owner,
-                    id: owner ? `${owner}/${name}` : name,
-                    description: fm.description ?? "",
-                    invocable: fm["user-invocable"] === "true",
-                    ...readCategory(body),
-                    title: body.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? name,
-                    files: ["SKILL.md", ...files.filter(f => f !== "SKILL.md").sort()],
-                    folder,
-                    url: `https://github.com/${SKILLS_REPO}/tree/${SKILLS_BRANCH}/${prefix}${folder}`,
-                };
-            })
-        );
-        return skills.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    })();
-    return skillsPromise;
-}
+export const getSkills: () => Promise<Skill[]> = buildOnce(async () => {
+    const prefix = `${SKILLS_DIR}/`;
+    const skills = await Promise.all(
+        [...skillFolders(await getTree(), prefix)].map(async ([folder, files]): Promise<Skill> => {
+            const md = (await fetchText(`${RAW_BASE}/${prefix}${folder}/SKILL.md`)) ?? "";
+            const fm = parseFrontmatter(md);
+            const [first, second] = folder.split("/");
+            const owner = second ? first : null;
+            const leaf = second ?? first;
+            const name = NAME_RE.test(fm.name ?? "") ? fm.name : leaf;
+            const body = md.replace(/^---[\s\S]*?\n---/, "");
+            return {
+                name,
+                owner,
+                id: owner ? `${owner}/${name}` : name,
+                description: fm.description ?? "",
+                invocable: fm["user-invocable"] === "true",
+                ...readCategory(body),
+                title: body.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? name,
+                files: ["SKILL.md", ...files.filter(f => f !== "SKILL.md").sort()],
+                folder,
+                url: `https://github.com/${SKILLS_REPO}/tree/${SKILLS_BRANCH}/${prefix}${folder}`,
+            };
+        })
+    );
+    return skills.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+});
 
 /** On-site path of a skill's detail page, from its id (`owner/name`). */
 export const skillPath = (id: string) => `/skills/${id}`;
@@ -211,7 +207,7 @@ export async function getSkillZipEntries(skill: Skill): Promise<{ path: string; 
     const entries = await Promise.all(
         skill.files.map(async f => {
             try {
-                const res = await fetch(`${RAW_BASE}/${SKILLS_DIR}/${skill.folder}/${f.split("/").map(encodeURIComponent).join("/")}`, { cache: "force-cache" });
+                const res = await fetch(`${RAW_BASE}/${SKILLS_DIR}/${skill.folder}/${f.split("/").map(encodeURIComponent).join("/")}`, FETCH_CACHE);
                 return res.ok ? { path: `${skill.name}/${f}`, data: new Uint8Array(await res.arrayBuffer()) } : null;
             } catch {
                 return null;
