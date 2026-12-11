@@ -102,17 +102,24 @@ async function fetchText(url: string, init?: RequestInit): Promise<string | null
     }
 }
 
-/** Every file path in the repo, or [] when GitHub can't be reached. */
+/**
+ * Every file path in the repo, or [] when GitHub can't be reached. On Cloudflare Pages
+ * (CF_PAGES=1) an empty tree fails the build instead, so a rate-limited build never
+ * replaces the live catalog with an empty one.
+ */
 async function getTree(): Promise<string[]> {
     const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     const text = await fetchText(`https://api.github.com/repos/${SKILLS_REPO}/git/trees/${SKILLS_BRANCH}?recursive=1`, { headers });
+    let paths: string[] = [];
     try {
         const data = text ? (JSON.parse(text) as { tree?: { path?: unknown; type?: unknown }[] }) : null;
-        return (data?.tree ?? []).filter(t => t.type === "blob" && typeof t.path === "string").map(t => t.path as string);
+        paths = (data?.tree ?? []).filter(t => t.type === "blob" && typeof t.path === "string").map(t => t.path as string);
     } catch {
-        return [];
+        /* handled below */
     }
+    if (!paths.length && process.env.CF_PAGES === "1") throw new Error(`Couldn't list ${SKILLS_REPO} from the GitHub API (rate limit?). Set GITHUB_TOKEN in the Pages build settings.`);
+    return paths;
 }
 
 let skillsPromise: Promise<Skill[]> | null = null;
