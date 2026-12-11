@@ -76,6 +76,9 @@ export function FolderNotice({ open, onClose, onContinue }: { open: boolean; onC
                             Next, your browser asks to <span className="text-foreground">&ldquo;upload&rdquo;</span> the folder&apos;s files. That&apos;s just how
                             it words letting a page read a folder: the files stay in this tab, and nothing is sent anywhere until you open the issue yourself.
                         </p>
+                        <p className="text-xs">
+                            <span className="text-foreground">Tip:</span> drag the folder onto the import box instead and the browser reads it without asking.
+                        </p>
                     </div>
 
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border border-dashed border-border px-4 py-3 text-[11px]">

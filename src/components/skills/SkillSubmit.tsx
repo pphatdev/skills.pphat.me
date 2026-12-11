@@ -5,6 +5,7 @@ import { Brackets } from "../Brackets";
 import { CopyButton, CopyCommand } from "../CopyCommand";
 import { CLI, SETUP_CMD } from "@/lib/install";
 import { FolderNotice, folderNoticeSeen } from "./FolderNotice";
+import { canPickDirectory, droppedEntry, pickDirectory } from "@/lib/local-files";
 import { SKILLS_REPO, parseFrontmatter } from "@/lib/skills";
 import { makeZip } from "@/lib/zip";
 import {
@@ -25,6 +26,7 @@ import {
     newIssueBundleUrl,
     newIssueUrl,
     parseImportInput,
+    scanLocalEntries,
     scanLocalFolder,
     scanRepo,
     scanUrl,
@@ -296,35 +298,81 @@ function ImportPanel({
     const folderInput = useRef<HTMLInputElement>(null);
     const zipInput = useRef<HTMLInputElement>(null);
     const [notice, setNotice] = useState(false);
-    const chooseFolder = () => (folderNoticeSeen() ? folderInput.current?.click() : setNotice(true));
-
-    const pickFolder = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const picked = [...(e.target.files ?? [])];
-        e.target.value = ""; // picking the same folder again still fires a change
-        if (!picked.length) return;
-        setState({ status: "loading" });
-        setBulk(false);
-        try {
-            showLocal(await scanLocalFolder(picked));
-        } catch {
-            setState({ status: "error", error: "Couldn't read that folder. Try picking it again." });
-        }
-    };
+    const [dragging, setDragging] = useState(false);
 
     const showLocal = (scan: LocalScan) =>
         setState(scan.skills.length ? { status: "local", scan } : { status: "error", error: `No SKILL.md found in ${scan.root || (scan.source.kind === "zip" ? "that .zip" : "that folder")}.` });
 
-    const pickZip = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
+    /** Read something from the device: null from `work` means the person cancelled. */
+    const load = async (work: () => Promise<LocalScan | null>, fallback: string) => {
         setState({ status: "loading" });
         setBulk(false);
         try {
-            showLocal(await scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" }));
+            const scan = await work();
+            if (scan) showLocal(scan);
+            else setState({ status: "idle" });
         } catch (err) {
-            setState({ status: "error", error: err instanceof Error ? err.message : "Couldn't read that .zip." });
+            setState({ status: "error", error: err instanceof Error && err.message ? err.message : fallback });
         }
+    };
+
+    const readZip = async (file: File) => scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" });
+
+    // showDirectoryPicker asks to "view" files; the input's prompt says "upload", so that
+    // one gets the FolderNotice first.
+    const chooseFolder = () => {
+        if (canPickDirectory())
+            return load(async () => {
+                const picked = await pickDirectory();
+                return picked && scanLocalEntries(picked.root, picked.files);
+            }, "Couldn't read that folder. Try picking it again.");
+        if (folderNoticeSeen()) folderInput.current?.click();
+        else setNotice(true);
+    };
+
+    const pickFolder = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const picked = [...(e.target.files ?? [])];
+        e.target.value = ""; // picking the same folder again still fires a change
+        if (picked.length) load(() => scanLocalFolder(picked), "Couldn't read that folder. Try picking it again.");
+    };
+
+    const pickZip = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) load(() => readZip(file), "Couldn't read that .zip.");
+    };
+
+    // A dropped folder is read with no browser prompt at all.
+    const onDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setDragging(false);
+        const read = droppedEntry(e.dataTransfer); // the items are gone once this handler returns
+        if (!read) return;
+        load(async () => {
+            const got = await read();
+            if (!got) return null;
+            if (got.kind === "folder") return scanLocalEntries(got.root, got.files);
+            const { file } = got;
+            if (/\.zip$/i.test(file.name) || file.type.includes("zip")) return readZip(file);
+            if (/\.(md|markdown)$/i.test(file.name)) {
+                const stem = file.name.replace(/\.(md|markdown)$/i, "");
+                const root = parseFrontmatter(await file.text()).name || (/^SKILL$/i.test(stem) ? "skill" : stem);
+                return scanLocalEntries(root, [["SKILL.md", file]]);
+            }
+            throw new Error("Drop a skill folder, a .zip or a SKILL.md.");
+        }, "Couldn't read what was dropped. Try the folder or zip button.");
+    };
+    const dragProps = {
+        onDragOver: (e: React.DragEvent) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (!dragging) setDragging(true);
+        },
+        onDragLeave: (e: React.DragEvent) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        },
+        onDrop,
     };
 
     const run = async (e: React.FormEvent) => {
@@ -350,8 +398,14 @@ function ImportPanel({
     };
 
     return (
-        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono">
+        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono" {...dragProps}>
             <Brackets size={10} inset={-1} />
+            {dragging && (
+                <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-primary bg-background/85 backdrop-blur-sm">
+                    <span className="text-sm font-bold text-foreground">drop to import</span>
+                    <span className="text-[11px] text-muted-foreground">a skill folder, a .zip or a SKILL.md · read in this tab, nothing uploaded</span>
+                </div>
+            )}
             <form onSubmit={run} className="flex items-center gap-3 h-12 pl-4 pr-1.5 border-b border-border text-sm">
                 <span className="shrink-0 text-muted-foreground select-none">$ import</span>
                 <input
@@ -412,7 +466,7 @@ function ImportPanel({
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or pick a <span className="font-mono">folder</span> or <span className="font-mono">zip</span> from this device, then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
+                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or drop a folder or <span className="font-mono">.zip</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
                 </p>
             )}
             {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
