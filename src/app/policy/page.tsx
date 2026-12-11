@@ -43,6 +43,7 @@ const SECTIONS = [
   ["submissions", "Submissions are public"],
   ["content", "What isn't accepted"],
   ["using", "Using a skill"],
+  ["counts", "Install and download counts"],
   ["third-parties", "Hosting and third parties"],
   ["changes", "Changes and contact"],
 ] as const;
@@ -216,6 +217,11 @@ export default function PolicyPage() {
                     database of visitors.
                   </li>
                   <li>
+                    Each skill shows how often it was installed and downloaded:
+                    running totals, with nothing about who. The CLI&apos;s count
+                    can be turned off.
+                  </li>
+                  <li>
                     Two cookies, only if you sign in with GitHub to submit. A
                     few settings in your browser&apos;s local storage.
                   </li>
@@ -236,8 +242,13 @@ export default function PolicyPage() {
 
               <Section id="storage" n={2} title="What this site stores">
                 <p>
-                  Everything the site keeps lives in your browser. You can clear
-                  it any time from your browser&apos;s site settings.
+                  Everything the site keeps about you lives in your browser. You
+                  can clear it any time from your browser&apos;s site settings.
+                  The only thing kept on the server is a total per skill; see{" "}
+                  <a href="#counts" className={link}>
+                    install and download counts
+                  </a>
+                  .
                 </p>
                 <div className="relative mt-1">
                   <Brackets size={8} inset={-1} />
@@ -376,7 +387,8 @@ export default function PolicyPage() {
                   that you wouldn&apos;t post publicly.
                 </p>
                 <p>
-                  Skills in {SKILLS_REPO}, submitted ones included, are under the{" "}
+                  Skills in {SKILLS_REPO}, submitted ones included, are under
+                  the{" "}
                   <a
                     href={`https://github.com/${SKILLS_REPO}/blob/master/LICENSE`}
                     className={link}
@@ -450,9 +462,54 @@ export default function PolicyPage() {
                 </p>
               </Section>
 
+              <Section id="counts" n={8} title="Install and download counts">
+                <ul>
+                  <li>
+                    <strong className="text-foreground font-semibold">
+                      Installs.
+                    </strong>{" "}
+                    After the <code className={code}>pphat</code> CLI installs
+                    skills from <code className={code}>pphatdev/skills</code>,
+                    it sends this site the ids of those skills (like{" "}
+                    <code className={code}>pphatdev/debug</code>) and nothing
+                    else: no machine id, user name, path or project. It
+                    doesn&apos;t send anything for other sources, in CI, or when{" "}
+                    <code className={code}>DO_NOT_TRACK=1</code> or{" "}
+                    <code className={code}>PPHAT_TELEMETRY=0</code> is set.
+                  </li>
+                  <li>
+                    <strong className="text-foreground font-semibold">
+                      Downloads.
+                    </strong>{" "}
+                    The <em>download .zip</em> button on a skill&apos;s page
+                    adds one to that skill&apos;s download total.
+                  </li>
+                  <li>
+                    Only a running total per skill is stored (in a Turso
+                    database). So one machine doesn&apos;t count the same skill
+                    over and over, a one-way hash of your IP address, the skill
+                    and the kind of count is held in Cloudflare&apos;s edge
+                    cache for 10 minutes and then expires; it is never written
+                    to the database.
+                  </li>
+                  <li>
+                    The install figure also includes installs counted by{" "}
+                    <a
+                      href="https://skills.sh"
+                      className={link}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      skills.sh
+                    </a>{" "}
+                    for its own CLI, read when the site is built.
+                  </li>
+                </ul>
+              </Section>
+
               <Section
                 id="third-parties"
-                n={8}
+                n={9}
                 title="Hosting and third parties"
               >
                 <ul>
@@ -473,13 +530,20 @@ export default function PolicyPage() {
                     do there.
                   </li>
                   <li>
+                    <strong className="text-foreground font-semibold">
+                      Turso
+                    </strong>{" "}
+                    stores the per-skill install and download totals. It holds
+                    no data about visitors.
+                  </li>
+                  <li>
                     Fonts are served by this site itself; there are no
                     third-party fonts, embeds or trackers.
                   </li>
                 </ul>
               </Section>
 
-              <Section id="changes" n={9} title="Changes and contact">
+              <Section id="changes" n={10} title="Changes and contact">
                 <p>
                   This page changes when the site does; the date at the top says
                   when. Every change is in the site&apos;s public history on{" "}

@@ -5,7 +5,8 @@ import { CopyCommand } from "@/components/CopyCommand";
 import { CLI, SETUP_CMD } from "@/lib/install";
 import { Markdown } from "@/lib/markdown";
 import { SITE_URL } from "@/lib/site";
-import { SKILL_AGENTS, SKILLS_REPO, getSkill, getSkillBody, getSkills, skillPath } from "@/lib/skills";
+import { SKILL_AGENTS, SKILLS_REPO, getSkill, getSkillBody, getSkills, getSkillsShInstalls, skillPath } from "@/lib/skills";
+import { SkillCounts } from "@/components/skills/SkillCounts";
 import { authorPath, getCredit } from "@/lib/authors";
 import { AuthorByline } from "@/components/skills/AuthorByline";
 import { ContentRulers } from "@/components/home/ContentRulers";
@@ -57,6 +58,7 @@ export default async function SkillPage({ params }: Props) {
     const url = `${SITE_URL}${skillPath(skill.id)}`;
     const credit = await getCredit(skill);
     const ownSkill = credit.author.toLowerCase() === SKILLS_REPO.split("/")[0].toLowerCase();
+    const skillsSh = (await getSkillsShInstalls()).get(skill.id) ?? 0;
     const related = (await getSkills()).filter(s => s.category === skill.category && s.id !== skill.id).slice(0, 6);
 
     const jsonLd = {
@@ -120,6 +122,8 @@ export default async function SkillPage({ params }: Props) {
                         <span className="tabular-nums">
                             {skill.files.length} file{skill.files.length === 1 ? "" : "s"}
                         </span>
+                        <span aria-hidden className="text-muted-foreground/40">·</span>
+                        <SkillCounts id={skill.id} skillsSh={skillsSh} />
                     </div>
                     <h1 className="text-4xl sm:text-5xl font-display font-normal uppercase leading-[1.05] text-foreground">
                         {skill.title}
@@ -130,6 +134,14 @@ export default async function SkillPage({ params }: Props) {
                     <div className="flex flex-col gap-2 pt-2">
                         <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Install</h2>
                         <CopyCommand setup={SETUP_CMD.npm} command={command} />
+                        <a
+                            href={`/api/download/${skill.id}`}
+                            download={`${skill.name}.zip`}
+                            rel="nofollow"
+                            className="self-start inline-flex items-center gap-2 h-9 px-3 border border-border font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
+                        >
+                            download .zip <span className="normal-case tracking-normal text-muted-foreground/60">{skill.name}/ · {skill.files.length} file{skill.files.length === 1 ? "" : "s"}</span>
+                        </a>
                         <p className="text-xs text-muted-foreground">
                             Works with {SKILL_AGENTS.slice(0, 3).map(a => a.name).join(", ")} and {SKILL_AGENTS.length - 3} more agents. Add <code className="font-mono">-a claude</code> to pick a target.
                         </p>
