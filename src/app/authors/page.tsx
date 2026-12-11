@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Brackets } from "@/components/Brackets";
+import { VerifiedBadge } from "@/components/icons/verified";
 import { ContentRulers } from "@/components/home/ContentRulers";
 import { SkillColumn } from "@/components/skills/SkillMarquee";
 import { authorPath, avatarUrl, getAuthors } from "@/lib/authors";
@@ -154,7 +155,14 @@ export default async function AuthorsPage() {
                                                         <img src={avatarUrl(a.login, 80)} alt="" width={40} height={40} loading="lazy" className="w-full h-full border border-border object-cover grayscale group-hover:grayscale-0 transition-[filter]" />
                                                     </span>
                                                     <span className="flex flex-col gap-0.5 min-w-0">
-                                                        <span className="font-mono text-sm font-bold text-foreground truncate">@{a.login}</span>
+                                                        <span className="flex items-center gap-1.5 min-w-0 font-mono text-sm font-bold text-foreground">
+                                                            <span className="truncate">@{a.login}</span>
+                                                            {/* filled when every skill's credit is verified */}
+                                                            <VerifiedBadge
+                                                                verified={a.verified === a.skills.length}
+                                                                label={`${a.verified === a.skills.length ? "Verified" : "Not fully verified"}: ${a.verified} of ${plural(a.skills.length, "skill")}`}
+                                                            />
+                                                        </span>
                                                         {cats.length > 3 ? (
                                                             // too long for the row: loop it sideways (two copies, track slides -50%), paused on hover
                                                             <span className="marquee-row relative overflow-hidden font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70 [mask-image:linear-gradient(to_right,transparent,#000_6%,#000_94%,transparent)]">
