@@ -20,3 +20,6 @@ export const SETUP_CMD: Record<Pkg, string> = {
  * always fetch a package by that name, so those call the bin directly.
  */
 export const CLI: Record<Pkg, string> = { npm: "npx pphat", pnpm: "pphat", bun: "pphat" };
+
+/** One command with no global install, for text that can't show two steps (llms.txt). */
+export const NPX_ONE_SHOT = `npx -p ${REGISTRY_PACKAGE}@latest pphat`;

@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/site";
+import { CLI, NPX_ONE_SHOT, REGISTRY_PACKAGE, SETUP_CMD } from "@/lib/install";
 import { SKILL_AGENTS, SKILLS_REPO, getSkills, skillPath } from "@/lib/skills";
 
 export const dynamic = "force-static";
@@ -9,9 +10,11 @@ export async function GET() {
     const lines = [
         "# Agent Skills",
         "",
-        `> Free SKILL.md playbooks for AI coding agents (${SKILL_AGENTS.slice(0, 4).map(a => a.name).join(", ")} and more), installed with one command: \`npx pphat add skill ${SKILLS_REPO}\`.`,
+        `> Free SKILL.md playbooks for AI coding agents (${SKILL_AGENTS.slice(0, 4).map(a => a.name).join(", ")} and more), installed with the \`${REGISTRY_PACKAGE}\` CLI.`,
         "",
-        `Install one skill: \`npx pphat add skill ${SKILLS_REPO} --skill <name>\`. Target agents with \`-a <id>\` (${SKILL_AGENTS.map(a => a.id).join(", ")}).`,
+        `Install the CLI once: \`${SETUP_CMD.npm}\`, then add every skill: \`${CLI.npm} add skill ${SKILLS_REPO}\`. Without a global install: \`${NPX_ONE_SHOT} add skill ${SKILLS_REPO}\` (there is no npm package named \`pphat\`, so a bare \`npx pphat\` fails).`,
+        "",
+        `Install one skill: \`${CLI.npm} add skill ${SKILLS_REPO} --skill <name>\`. Target agents with \`-a <id>\` (${SKILL_AGENTS.map(a => a.id).join(", ")}).`,
         "",
         "## Skills",
         "",

@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { CLI, SETUP_CMD } from "@/lib/install";
 import { GLYPH_GRID } from "@/components/BrandMark";
 import { SKILLS_REPO, SKILL_AGENTS, getSkills } from "@/lib/skills";
 
@@ -73,8 +74,9 @@ export default async function Image() {
                         {`${count ? `${count} ` : ""}SKILL.md playbooks for Claude Code, Cursor, Copilot and ${SKILL_AGENTS.length - 3} more agents`}
                     </div>
                 </div>
-                <div style={{ display: "flex", alignSelf: "flex-start", padding: "16px 24px", border: "1px solid #2A323C", background: "#12171D", fontSize: 30, fontFamily: "Mono" }}>
-                    {`$ npx pphat add skill ${SKILLS_REPO}`}
+                <div style={{ display: "flex", flexDirection: "column", alignSelf: "flex-start", gap: 10, padding: "16px 24px", border: "1px solid #2A323C", background: "#12171D", fontSize: 28, fontFamily: "Mono" }}>
+                    <div style={{ display: "flex", color: "#8A96A3" }}>{`$ ${SETUP_CMD.npm}`}</div>
+                    <div style={{ display: "flex" }}>{`$ ${CLI.npm} add skill ${SKILLS_REPO}`}</div>
                 </div>
             </div>
         ),

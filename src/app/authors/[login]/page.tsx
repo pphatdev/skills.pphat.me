@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Brackets } from "@/components/Brackets";
 import { CopyCommand } from "@/components/CopyCommand";
+import { CLI, SETUP_CMD } from "@/lib/install";
 import { ContentRulers } from "@/components/home/ContentRulers";
 import { SkillColumn } from "@/components/skills/SkillMarquee";
 import { authorPath, avatarUrl, getAuthor, getAuthors, getCredit } from "@/lib/authors";
@@ -51,7 +52,7 @@ export default async function AuthorPage({ params }: Props) {
     const groups = SKILL_CATEGORIES.map(c => [c, skills.filter(s => s.category === c)] as [SkillCategory, Skill[]]).filter(([, list]) => list.length);
     const files = skills.reduce((n, s) => n + s.files.length, 0);
     const invocable = skills.filter(s => s.invocable).length;
-    const command = `npx pphat add skill ${SKILLS_REPO} --skill ${skills.map(s => s.name).join(" ")}`;
+    const command = `${CLI.npm} add skill ${SKILLS_REPO} --skill ${skills.map(s => s.name).join(" ")}`;
     const allVerified = verified === skills.length;
 
     const jsonLd = {
@@ -163,7 +164,7 @@ export default async function AuthorPage({ params }: Props) {
                     <h2 id="install" className={LABEL}>
                         Install {skills.length === 1 ? "it" : `all ${skills.length}`}
                     </h2>
-                    <CopyCommand command={command} tag={plural(skills.length, "skill")} />
+                    <CopyCommand setup={SETUP_CMD.npm} command={command} tag={plural(skills.length, "skill")} />
                 </section>
 
                 {/* category index: one segment per category, sized by its share */}

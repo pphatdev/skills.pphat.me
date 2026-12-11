@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Brackets } from "../Brackets";
-import { CopyButton } from "../CopyCommand";
+import { CopyButton, CopyCommand } from "../CopyCommand";
+import { CLI, SETUP_CMD } from "@/lib/install";
 import { FolderNotice, folderNoticeSeen } from "./FolderNotice";
 import { SKILLS_REPO, parseFrontmatter } from "@/lib/skills";
 import { makeZip } from "@/lib/zip";
@@ -165,7 +166,7 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
     const issueFor = (dirs: string[]) => importIssueUrl(scan.ref.owner, scan.ref.repo, scan.ref.branch, dirs);
     const tooMany = chosen.length > IMPORT_MAX;
     const canSubmit = chosen.length > 0 && !tooMany;
-    const installAll = `npx pphat add skill ${repo}`;
+    const installAll = `${CLI.npm} add skill ${repo}`;
     const fileCount = chosen.reduce((n, r) => n + r.found.files, 0);
 
     const download = async () => {
@@ -268,11 +269,7 @@ function BulkImport({ scan, taken, onEdit, onClose }: { scan: ScanResult; taken:
                 </p>
                 <div className="flex flex-col gap-2 pt-3 border-t border-dashed border-border">
                     <span className={LABEL}>or install them all from your repo today</span>
-                    <div className="dark flex items-center gap-2 h-10 pl-3 pr-1 border border-code-border bg-code text-code-foreground text-[11px]">
-                        <span className="text-code-muted select-none">$</span>
-                        <code className="flex-1 truncate">{installAll}</code>
-                        <CopyButton text={installAll} label={`Copy: ${installAll}`} />
-                    </div>
+                    <CopyCommand setup={SETUP_CMD.npm} command={installAll} />
                 </div>
             </div>
         </div>
@@ -550,7 +547,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const tooLong = !asImport && url.length > URL_MAX;
     const ready = issues.length === 0;
     const lines = md.split("\n").length;
-    const installFromRepo = source ? `npx pphat add skill ${source.owner}/${source.repo} --skill ${source.name}` : "";
+    const installFromRepo = source ? `${CLI.npm} add skill ${source.owner}/${source.repo} --skill ${source.name}` : "";
 
     const download = () => {
         const blob = new Blob([md], { type: "text/markdown" });
@@ -1059,11 +1056,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                     {source && (
                         <div className="border-t border-dashed border-border pt-4 flex flex-col gap-2">
                             <span className={LABEL}>or install it from your repo today</span>
-                            <div className="dark flex items-center gap-2 h-10 pl-3 pr-1 border border-code-border bg-code text-code-foreground font-mono text-[11px]">
-                                <span className="text-code-muted select-none">$</span>
-                                <code className="flex-1 truncate">{installFromRepo}</code>
-                                <CopyButton text={installFromRepo} label={`Copy: ${installFromRepo}`} />
-                            </div>
+                            <CopyCommand setup={SETUP_CMD.npm} command={installFromRepo} />
                             <p className="text-xs text-muted-foreground leading-relaxed">The CLI installs from any public repo, so people can use your skill before it lands in the catalog.</p>
                         </div>
                     )}
