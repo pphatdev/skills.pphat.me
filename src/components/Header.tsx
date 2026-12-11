@@ -8,11 +8,12 @@ import { GithubIcon } from "./icons/github";
 import { NpmIcon } from "./icons/npm";
 import { Brackets } from "./Brackets";
 
-const links: { label: string; href: string; exact?: boolean }[] = [
+/** `dockHidden`: left off the rail on docked screens, where the right dock (RightDock) has it. */
+const links: { label: string; href: string; exact?: boolean; dockHidden?: boolean }[] = [
     { label: "Skill", href: "/", exact: true },
-    { label: "Submit", href: "/submit" },
     { label: "Doc", href: "https://registry.pphat.me/docs/skills/overview" },
     { label: "Registry", href: "https://registry.pphat.me" },
+    { label: "Submit", href: "/submit", dockHidden: true },
 ];
 
 const GITHUB_URL = "https://github.com/pphatdev/skills";
@@ -287,11 +288,11 @@ export default function Header() {
                             const active = isActive(link);
                             return (
                                 <Fragment key={link.href}>
-                                {i > 0 && <span aria-hidden className={SEG} />}
+                                {i > 0 && !link.dockHidden && <span aria-hidden className={SEG} />}
                                 <Link
                                     href={link.href}
                                     aria-current={active ? "page" : undefined}
-                                    className={`group relative inline-flex items-center gap-1.5 px-2.5 sm:px-4 dock:px-2 text-[11px] font-bold uppercase tracking-widest transition-colors duration-200 ${active ? "text-foreground bg-muted/60 dock:bg-transparent" : "text-muted-foreground hover:text-foreground hover:bg-muted/30 dock:hover:bg-transparent"}`}
+                                    className={`group relative inline-flex items-center gap-1.5 px-2.5 sm:px-4 dock:px-2 ${link.dockHidden ? "dock:hidden" : ""} text-[11px] font-bold uppercase tracking-widest transition-colors duration-200 ${active ? "text-foreground bg-muted/60 dock:bg-transparent" : "text-muted-foreground hover:text-foreground hover:bg-muted/30 dock:hover:bg-transparent"}`}
                                 >
                                     <span className={`hidden sm:inline text-[9px] tabular-nums ${active ? "text-primary" : "text-muted-foreground/50"}`}>{index(i)}</span>
                                     {link.label}
