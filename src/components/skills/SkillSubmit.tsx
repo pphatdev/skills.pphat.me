@@ -572,6 +572,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const [source, setSource] = useState<Source | null>(null);
     const [local, setLocal] = useState<Local | null>(null);
     const [localZip, setLocalZip] = useState<"idle" | "busy" | "error">("idle");
+    const gh = useGitHubSession();
 
     // keep the draft in localStorage
     useEffect(() => {
@@ -587,7 +588,9 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const setStep = (i: number, v: string) => set("steps", d.steps.map((s, j) => (j === i ? v : s)));
 
     const md = useMemo(() => toSkillMd(d), [d]);
-    const issues = useMemo(() => validate(d, taken), [d, taken]);
+    // The skill is filed under its author: the repo's owner for an import, else the submitter.
+    const owner = source?.owner ?? gh.login;
+    const issues = useMemo(() => validate(d, taken, owner), [d, taken, owner]);
     const err = (f: keyof SkillDraft) => (touched || f === "name" ? issues.find(i => i.field === f)?.message : undefined);
     const nameError = d.name ? err("name") : undefined;
     // An imported skill nobody changed goes in as [Import] (the whole folder, from the
@@ -703,7 +706,6 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
 
     // Too big even packed for a link: sign in with GitHub and the site opens the issue as
     // you (functions/api/github/*). Only where those functions run and are configured.
-    const gh = useGitHubSession();
     const [terms, setTerms] = useState(false);
     const [sent, setSent] = useState<{ status: "idle" | "busy" | "error"; error?: string } | { status: "done"; url: string; number: number; key: string }>({ status: "idle" });
     const apiMode = pasteFlow && !!gh.available && !!packed && packed.field.length <= API_BUNDLE_MAX;
@@ -766,7 +768,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                         label="name"
                         error={nameError}
                         hint="The folder name and the slash command, e.g. code-review → /code-review."
-                        aside={<span className="normal-case tracking-normal text-muted-foreground/60 truncate">{skillFilePath(d.name)}</span>}
+                        aside={<span className="normal-case tracking-normal text-muted-foreground/60 truncate">{skillFilePath(d.name, owner)}</span>}
                     >
                         <div className="flex items-stretch">
                             <span className="flex items-center px-3 border border-r-0 border-border font-mono text-sm text-primary select-none">/</span>
@@ -920,7 +922,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                         <Brackets size={12} inset={-1} color="hsl(var(--muted-foreground) / 0.5)" />
                         <figcaption className="flex items-center gap-3 h-9 pl-3 pr-1 border-b border-code-border text-[10px] uppercase tracking-widest text-code-muted">
                             <span className="text-code-foreground font-bold">preview</span>
-                            <span className="truncate normal-case tracking-normal">{skillFilePath(d.name)}</span>
+                            <span className="truncate normal-case tracking-normal">{skillFilePath(d.name, owner)}</span>
                             <span className="ml-auto tabular-nums shrink-0">{lines} lines</span>
                             <CopyButton text={md} label="Copy SKILL.md" className="w-7! h-7!" />
                         </figcaption>

@@ -18,7 +18,7 @@ pnpm install
 pnpm dev
 ```
 
-The catalog is read at build time from `pphatdev/skills` (the repo tree via the GitHub API, then each `.agents/skills/*/SKILL.md`). Set `GITHUB_TOKEN` to lift the API rate limit; see `example.env`. Agent logos come from [Simple Icons](https://simpleicons.org) (CC0).
+The catalog is read at build time from `pphatdev/skills` (the repo tree via the GitHub API, then each `.agents/skills/<owner>/<skill>/SKILL.md`; the owner folder is the author's GitHub handle). Set `GITHUB_TOKEN` to lift the API rate limit; see `example.env`. Agent logos come from [Simple Icons](https://simpleicons.org) (CC0).
 
 ## Deploy
 

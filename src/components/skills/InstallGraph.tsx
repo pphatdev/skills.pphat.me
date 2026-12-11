@@ -45,7 +45,7 @@ const SKY = "#38bdf8";
 const SKY_SOFT = "rgba(56, 189, 248, 0.35)";
 const EMERALD = "hsl(var(--primary))";
 
-export type Specimen = Pick<Skill, "name" | "description" | "invocable" | "files" | "category">;
+export type Specimen = Pick<Skill, "name" | "id" | "folder" | "description" | "invocable" | "files" | "category">;
 /** An agent's real logo (data URI) with its ink on the light / dark page background. */
 export type AgentMark = { id: string; name: string; mark: string; light: string; dark: string };
 
@@ -206,8 +206,9 @@ export default function InstallGraph({
     const marks = new Map(agentMarks.map(m => [m.id, m]));
     const current = specimens[focus];
     const name = current?.name ?? "skill";
+    const id = current?.id ?? name;
     const nFiles = current?.files.length ?? 0;
-    const cmd = `${command} add skill ${repo} --skill ${name} -a ${TARGETS.map(t => t[0]).join(" ")}`;
+    const cmd = `${command} add skill ${repo} --skill ${id} -a ${TARGETS.map(t => t[0]).join(" ")}`;
     const currentStep = STEPS[step] ?? STEPS[STEPS.length - 1];
     const stage = currentStep.stage;
     const activeAgent = currentStep.agent ?? -1;
@@ -260,7 +261,7 @@ export default function InstallGraph({
         if (stage === 1) {
             return (
                 <>
-                    fetch {repo}/.agents/skills/<span style={{ color: SKY }}>{name}/</span> · {nFiles} file{nFiles === 1 ? "" : "s"}
+                    fetch {repo}/.agents/skills/<span style={{ color: SKY }}>{current?.folder ?? name}/</span> · {nFiles} file{nFiles === 1 ? "" : "s"}
                 </>
             );
         }
@@ -318,7 +319,7 @@ export default function InstallGraph({
             <div className="relative flex items-start gap-2 px-4 pt-3.5 pb-3 pr-14 border-b border-dashed border-code-border text-[11px] leading-[1.7]">
                 <span className="shrink-0 text-primary select-none">$</span>
                 <code className="min-w-0 break-words">
-                    {command} add skill {repo} <span className="text-code-muted">--skill</span> <span style={{ color: SKY }}>{name}</span> <span className="text-code-muted">-a</span> {TARGETS.map(t => t[0]).join(" ")}
+                    {command} add skill {repo} <span className="text-code-muted">--skill</span> <span style={{ color: SKY }}>{id}</span> <span className="text-code-muted">-a</span> {TARGETS.map(t => t[0]).join(" ")}
                 </code>
                 <span className="absolute right-3 top-2.5">
                     <CopyButton text={cmd} label={`Copy: ${cmd}`} />
@@ -442,7 +443,7 @@ export default function InstallGraph({
                 <div role="tablist" aria-label="Demo skill" className="flex items-stretch overflow-x-auto [scrollbar-width:none] min-w-0 flex-1 normal-case tracking-normal">
                     {specimens.map((s, i) => (
                         <button
-                            key={s.name}
+                            key={s.id}
                             type="button"
                             role="tab"
                             aria-selected={i === focus}

@@ -29,18 +29,18 @@ function pickSpecimens(skills: Skill[]) {
     return [...skills]
         .sort((a, b) => b.files.length - a.files.length || Number(b.invocable) - Number(a.invocable))
         .slice(0, HERO_SPECIMENS)
-        .map(({ name, description, invocable, files, category }) => ({ name, description, invocable, files, category }));
+        .map(({ name, id, folder, description, invocable, files, category }) => ({ name, id, folder, description, invocable, files, category }));
 }
 
 export default async function SkillsPage() {
     const skills = await getSkills();
     const owners: Owners = Object.fromEntries(
         await Promise.all(skills.map(async s => {
-            const c = await getCredit(s.name);
-            return [s.name, { login: c.author, verified: c.verified }] as const;
+            const c = await getCredit(s);
+            return [s.id, { login: c.author, verified: c.verified }] as const;
         }))
     );
-    const marquee = skills.map(({ name, category, invocable }) => ({ name, category, invocable }));
+    const marquee = skills.map(({ name, id, category, invocable }) => ({ name, id, category, invocable }));
     const half = Math.ceil(marquee.length / 2);
     const agentMarks = (await getAgentBrands()).flatMap(a => (a.mark ? [{ id: a.id, name: a.name, mark: a.mark, light: a.light, dark: a.dark }] : []));
     const jsonLd = {
@@ -62,9 +62,9 @@ export default async function SkillsPage() {
                 itemListElement: skills.map((s, i) => ({
                     "@type": "ListItem",
                     position: i + 1,
-                    name: s.name,
+                    name: s.id,
                     description: s.description,
-                    url: `${SITE_URL}${skillPath(s.name)}`,
+                    url: `${SITE_URL}${skillPath(s.id)}`,
                 })),
             },
         ],

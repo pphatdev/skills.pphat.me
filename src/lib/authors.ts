@@ -3,7 +3,8 @@ import { SKILLS_BRANCH, SKILLS_REPO, getSkills, type Skill } from "./skills";
 /**
  * Who wrote each skill, from `.agents/authors.json` in pphatdev/skills. The submission bot
  * writes it when it publishes a [New] or [Import] issue, and updates it for an approved
- * [Verify] claim. Skills with no entry predate the bot and belong to the repo's owner.
+ * [Verify] claim. Entries are keyed by skill id (`owner/name`; a bare name in older files).
+ * A skill with no entry belongs to the owner folder it lives under.
  */
 
 const AUTHORS_URL = `https://raw.githubusercontent.com/${SKILLS_REPO}/${SKILLS_BRANCH}/.agents/authors.json`;
@@ -30,7 +31,7 @@ type RawEntry = { author?: unknown; verified?: unknown; submittedBy?: unknown; i
 
 let creditsPromise: Promise<Map<string, Credit>> | undefined;
 
-/** Skill name → credit, for every skill in authors.json with a valid login. */
+/** Skill id → credit, for every skill in authors.json with a valid login. */
 function getCreditMap(): Promise<Map<string, Credit>> {
     creditsPromise ??= (async () => {
         const map = new Map<string, Credit>();
@@ -57,9 +58,11 @@ function getCreditMap(): Promise<Map<string, Credit>> {
     return creditsPromise;
 }
 
-/** The credit for one skill; the repo owner when it has no entry. */
-export async function getCredit(name: string): Promise<Credit> {
-    return (await getCreditMap()).get(name) ?? { author: REPO_OWNER, verified: true };
+const creditOf = (credits: Map<string, Credit>, s: Skill): Credit => credits.get(s.id) ?? credits.get(s.name) ?? { author: s.owner ?? REPO_OWNER, verified: true };
+
+/** The credit for one skill; its owner folder's handle when it has no entry. */
+export async function getCredit(skill: Skill): Promise<Credit> {
+    return creditOf(await getCreditMap(), skill);
 }
 
 /** Every author with at least one skill, most skills first. */
@@ -67,7 +70,7 @@ export async function getAuthors(): Promise<Author[]> {
     const [skills, credits] = await Promise.all([getSkills(), getCreditMap()]);
     const byLogin = new Map<string, Author>();
     for (const s of skills) {
-        const c = credits.get(s.name) ?? { author: REPO_OWNER, verified: true };
+        const c = creditOf(credits, s);
         const key = c.author.toLowerCase();
         const a = byLogin.get(key) ?? { login: c.author, skills: [], verified: 0 };
         a.skills.push(s);

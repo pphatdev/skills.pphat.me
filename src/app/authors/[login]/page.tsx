@@ -46,13 +46,13 @@ export default async function AuthorPage({ params }: Props) {
     const { login, skills, verified } = author;
     const url = `${SITE_URL}${authorPath(login)}`;
     const rank = (await getAuthors()).findIndex(a => a.login === login) + 1;
-    const credits = new Map(await Promise.all(skills.map(async s => [s.name, await getCredit(s.name)] as const)));
+    const credits = new Map(await Promise.all(skills.map(async s => [s.id, await getCredit(s)] as const)));
 
     // Grouped in catalog category order; empty categories are left out.
     const groups = SKILL_CATEGORIES.map(c => [c, skills.filter(s => s.category === c)] as [SkillCategory, Skill[]]).filter(([, list]) => list.length);
     const files = skills.reduce((n, s) => n + s.files.length, 0);
     const invocable = skills.filter(s => s.invocable).length;
-    const command = `${CLI.npm} add skill ${SKILLS_REPO} --skill ${skills.map(s => s.name).join(" ")}`;
+    const command = `${CLI.npm} add skill ${SKILLS_REPO} --skill ${skills.map(s => s.id).join(" ")}`;
     const allVerified = verified === skills.length;
 
     const jsonLd = {
@@ -60,7 +60,7 @@ export default async function AuthorPage({ params }: Props) {
         "@type": "ProfilePage",
         url,
         mainEntity: { "@type": "Person", name: login, alternateName: `@${login}`, sameAs: [`https://github.com/${login}`] },
-        hasPart: skills.map(s => ({ "@type": "TechArticle", name: s.name, url: `${SITE_URL}${skillPath(s.name)}` })),
+        hasPart: skills.map(s => ({ "@type": "TechArticle", name: s.id, url: `${SITE_URL}${skillPath(s.id)}` })),
     };
 
     return (
@@ -68,7 +68,7 @@ export default async function AuthorPage({ params }: Props) {
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
             {/* the author's skills drifting down the page's right edge (wide screens only) */}
             <SkillColumn
-                skills={skills.map(({ name, category, invocable }) => ({ name, category, invocable }))}
+                skills={skills.map(({ name, id, category, invocable }) => ({ name, id, category, invocable }))}
                 reverse
                 size="3xl"
                 className="hidden 2xl:block right-0"
@@ -198,11 +198,11 @@ export default async function AuthorPage({ params }: Props) {
                             </h2>
                             <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-px bg-border border border-border">
                                 {list.map(s => {
-                                    const credit = credits.get(s.name);
+                                    const credit = credits.get(s.id);
                                     return (
-                                        <li key={s.name} className="group relative flex flex-col bg-background hover:bg-muted/25 transition-colors">
+                                        <li key={s.id} className="group relative flex flex-col bg-background hover:bg-muted/25 transition-colors">
                                             <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-primary scale-y-0 group-hover:scale-y-100 origin-top transition-transform" />
-                                            <Link href={skillPath(s.name)} className="flex flex-col gap-3 flex-1 p-5">
+                                            <Link href={skillPath(s.id)} className="flex flex-col gap-3 flex-1 p-5">
                                                 <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                                                     <span className="tabular-nums text-muted-foreground/60">{pad(skills.indexOf(s) + 1)}</span>
                                                     {s.invocable && <span className="px-1.5 border border-border normal-case tracking-normal">/{s.name}</span>}
@@ -220,7 +220,7 @@ export default async function AuthorPage({ params }: Props) {
                                             </Link>
                                             <div className="flex items-center gap-3 px-5 h-10 border-t border-dashed border-border font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                                                 <span className="tabular-nums">{plural(s.files.length, "file")}</span>
-                                                <Link href={skillPath(s.name)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>
+                                                <Link href={skillPath(s.id)} className="ml-auto hover:text-foreground transition-colors" aria-label={`${s.name} skill details`}>
                                                     details →
                                                 </Link>
                                                 <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors" aria-label={`${s.name} source on GitHub`}>
