@@ -4,11 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node -e \"require('fs').rmSync('.next/cache/fetch-cache',{recursive:true,force:true})\" && next build",
     "start": "next start",
     "lint": "eslint",
     "pages:preview": "wrangler pages dev ./out",
-    "pages:deploy": "next build && wrangler pages deploy ./out"
+    "pages:deploy": "pnpm build && wrangler pages deploy ./out"
   },
   "dependencies": {
     "@pphatdev/registry": "^1.5.1",
