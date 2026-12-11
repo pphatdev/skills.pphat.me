@@ -1,5 +1,5 @@
 import { SKILLS_BRANCH, SKILLS_REPO, getSkills, type Skill } from "./skills";
-import { FETCH_CACHE, buildOnce } from "./site";
+import { buildFetch, buildOnce } from "./site";
 
 /**
  * Who wrote each skill, from `.agents/authors.json` in pphatdev/skills. The submission bot
@@ -34,7 +34,7 @@ type RawEntry = { author?: unknown; verified?: unknown; submittedBy?: unknown; i
 const getCreditMap: () => Promise<Map<string, Credit>> = buildOnce(async () => {
     const map = new Map<string, Credit>();
     try {
-        const res = await fetch(AUTHORS_URL, FETCH_CACHE);
+        const res = await buildFetch(AUTHORS_URL);
         if (!res.ok) return map;
         const data = (await res.json()) as Record<string, RawEntry>;
         for (const [name, e] of Object.entries(data ?? {})) {
@@ -109,7 +109,7 @@ export async function getAuthorWebsite(login: string): Promise<string | null> {
     const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     try {
-        const res = await fetch(`https://api.github.com/users/${login}`, { ...FETCH_CACHE, headers });
+        const res = await buildFetch(`https://api.github.com/users/${login}`, { headers });
         return res.ok ? profileWebsite(((await res.json()) as { blog?: unknown }).blog) : null;
     } catch {
         return null;
