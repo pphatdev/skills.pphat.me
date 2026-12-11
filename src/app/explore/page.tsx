@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Brackets } from "@/components/Brackets";
 import { ContentRulers } from "@/components/home/ContentRulers";
 import SkillDirectory, { type DirectoryEntry } from "@/components/skills/SkillDirectory";
+import SkillMarquee from "@/components/skills/SkillMarquee";
 import { SITE_URL } from "@/lib/site";
 import { SKILLS_REPO, getSkills, skillPath } from "@/lib/skills";
 import { getSkillsShDirectory, skillsShUrl } from "@/lib/skills-sh";
@@ -15,6 +16,8 @@ export const metadata: Metadata = {
 
 const LABEL = "font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground";
 const fmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+/** Skills in the scrolling line along the top: the most installed. */
+const MARQUEE = 40;
 
 /** Skills from other repos, as listed on skills.sh: a directory, nothing is copied into the catalog. */
 export default async function ExplorePage() {
@@ -44,6 +47,12 @@ export default async function ExplorePage() {
     return (
         <main className="flex-1 relative">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+            {/* the most installed skills, scrolling along the top; hover pauses, each opens on skills.sh */}
+            <SkillMarquee
+                label="Most installed skills"
+                className="border-b border-border/60"
+                skills={directory.slice(0, MARQUEE).map(s => ({ id: s.id, name: s.name, href: skillsShUrl(s), tag: fmt.format(s.installs) }))}
+            />
             <section className="relative container mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16">
                 <ContentRulers />
                 <nav aria-label="Breadcrumb" className="mb-8 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">

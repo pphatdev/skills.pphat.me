@@ -155,7 +155,20 @@ export default async function AuthorsPage() {
                                                     </span>
                                                     <span className="flex flex-col gap-0.5 min-w-0">
                                                         <span className="font-mono text-sm font-bold text-foreground truncate">@{a.login}</span>
-                                                        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70 truncate">{cats.join(" · ")}</span>
+                                                        {cats.length > 3 ? (
+                                                            // too long for the row: loop it sideways (two copies, track slides -50%), paused on hover
+                                                            <span className="marquee-row relative overflow-hidden font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70 [mask-image:linear-gradient(to_right,transparent,#000_6%,#000_94%,transparent)]">
+                                                                <span className="marquee-track flex w-max animate-[marquee_linear_infinite] group-hover:[animation-play-state:paused]" style={{ animationDuration: `${cats.length * 4}s` }}>
+                                                                    {[0, 1].map(k => (
+                                                                        <span key={k} aria-hidden={k === 1 || undefined} className="shrink-0 pr-2 whitespace-nowrap">
+                                                                            {cats.join(" · ")} ·
+                                                                        </span>
+                                                                    ))}
+                                                                </span>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70 truncate">{cats.join(" · ")}</span>
+                                                        )}
                                                     </span>
                                                 </span>
                                                 {/* this author's share of every skill, with the verified part in emerald */}
