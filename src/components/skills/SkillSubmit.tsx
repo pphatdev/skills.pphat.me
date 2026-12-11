@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Brackets } from "../Brackets";
 import { CopyButton } from "../CopyCommand";
+import { FolderNotice, folderNoticeSeen } from "./FolderNotice";
 import { SKILLS_REPO, parseFrontmatter } from "@/lib/skills";
 import { makeZip } from "@/lib/zip";
 import {
@@ -294,6 +295,8 @@ function ImportPanel({
     const [state, setState] = useState<ScanState>({ status: "idle" });
     const [bulk, setBulk] = useState(false);
     const folderInput = useRef<HTMLInputElement>(null);
+    const [notice, setNotice] = useState(false);
+    const chooseFolder = () => (folderNoticeSeen() ? folderInput.current?.click() : setNotice(true));
 
     const pickFolder = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const picked = [...(e.target.files ?? [])];
@@ -346,7 +349,7 @@ function ImportPanel({
                 </button>
                 <button
                     type="button"
-                    onClick={() => folderInput.current?.click()}
+                    onClick={chooseFolder}
                     disabled={state.status === "loading"}
                     title="Pick a skill folder from this device"
                     className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -365,6 +368,14 @@ function ImportPanel({
                     aria-label="Skill folder on this device"
                 />
             </form>
+            <FolderNotice
+                open={notice}
+                onClose={() => setNotice(false)}
+                onContinue={() => {
+                    setNotice(false);
+                    folderInput.current?.click();
+                }}
+            />
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
