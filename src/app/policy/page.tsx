@@ -199,10 +199,13 @@ export default function PolicyPage() {
                       href={`#${id}`}
                       className="flex gap-2 -ml-px pl-3 py-1.5 border-l border-transparent text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
                     >
-                      <span className="text-muted-foreground/50 tabular-nums">
+                      <span className="shrink-0 text-muted-foreground/50 tabular-nums">
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      {title}
+                      {/* one line; a title too long for the column drifts to its end and back */}
+                      <span className="toc-line" title={title}>
+                        <span>{title}</span>
+                      </span>
                     </a>
                   </li>
                 ))}

@@ -195,6 +195,26 @@
     to { transform: translateX(-50%); }
 }
 
+/* Policy contents: one line per entry. The label is a size container, so the text slides
+   by (column width − text width): 0 for a title that fits, which stays put; a longer one
+   drifts to its end and back, resting at each end. */
+.toc-line {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+.toc-line > span {
+    display: inline-block;
+    white-space: nowrap;
+    animation: toc-drift 7s ease-in-out infinite;
+}
+@keyframes toc-drift {
+    0%, 20% { transform: translateX(0); }
+    50%, 70% { transform: translateX(min(0px, calc(100cqw - 100%))); }
+    100% { transform: translateX(0); }
+}
+
 @keyframes marquee-y {
     from { transform: translateY(0); }
     to { transform: translateY(-50%); }
@@ -255,6 +275,15 @@
     }
     .marquee-track {
         animation: none !important;
+    }
+    /* no drift: cut the long titles with an ellipsis instead */
+    .toc-line {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .toc-line > span {
+        display: inline;
+        animation: none;
     }
     .marquee-row {
         overflow-x: auto;

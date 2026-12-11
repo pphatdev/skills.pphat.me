@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Brackets } from "../Brackets";
+import { VerifiedBadge } from "../icons/verified";
 import { authorPath, avatarUrl, type Credit } from "@/lib/authors";
 import { verifyIssueUrl } from "@/lib/skill-draft";
 import { SKILLS_REPO } from "@/lib/skills";
@@ -21,12 +22,15 @@ export function AuthorByline({ name, credit }: { name: string; credit: Credit })
                 </span>
                 <span className="flex flex-col gap-1">
                     <span className="uppercase tracking-widest text-[9px] text-muted-foreground/60">author</span>
-                    <span className="text-sm text-foreground font-bold leading-none">@{author}</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm text-foreground font-bold leading-none">
+                        @{author}
+                        <VerifiedBadge
+                            verified={verified}
+                            label={verified ? "Verified author: they submitted it, own its source repo, or passed a [Verify] check." : "Unverified: credited to the source repo's owner, who hasn't confirmed it yet."}
+                        />
+                    </span>
                 </span>
             </Link>
-            <span className={`px-1.5 border uppercase tracking-widest text-[9px] ${verified ? "border-primary/40 text-primary" : "border-border"}`} title={verified ? "The author is proven: they submitted it, own its source repo, or passed a [Verify] check." : "Credited to the source repo's owner, who hasn't confirmed it yet."}>
-                {verified ? "verified" : "unverified"}
-            </span>
             {source && (
                 <a href={`https://github.com/${source.repo}${source.sha ? `/tree/${source.sha}${source.path ? `/${source.path}` : ""}` : ""}`} target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">
                     from {source.repo} ↗
