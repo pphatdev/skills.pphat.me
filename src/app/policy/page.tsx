@@ -217,8 +217,8 @@ export default function PolicyPage() {
                     and never uploaded. Links are fetched for you and not kept.
                   </li>
                   <li>
-                    Anything you submit becomes public on GitHub, credited to
-                    your GitHub account.
+                    Anything you submit becomes public on GitHub under the MIT
+                    License, credited to your GitHub account.
                   </li>
                   <li>
                     Skills are instructions your AI agent follows. Read one
@@ -362,10 +362,25 @@ export default function PolicyPage() {
                   By submitting you confirm:{" "}
                   <em className="text-foreground">
                     &ldquo;I wrote this skill (or have the right to submit it),
-                    and it can be published in {SKILLS_REPO}.&rdquo;
+                    and it can be published in {SKILLS_REPO} under the MIT
+                    License.&rdquo;
                   </em>{" "}
                   Don&apos;t put anything in a skill, or in its other files,
                   that you wouldn&apos;t post publicly.
+                </p>
+                <p>
+                  Skills in {SKILLS_REPO}, submitted ones included, are under the{" "}
+                  <a
+                    href={`https://github.com/${SKILLS_REPO}/blob/master/LICENSE`}
+                    className={link}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    MIT License
+                  </a>
+                  : anyone may use, copy, change and share them, as long as the
+                  copyright and license notice stay with them. You keep the
+                  credit for what you wrote.
                 </p>
                 <p>
                   Maintainers decide what&apos;s published and may ask for
