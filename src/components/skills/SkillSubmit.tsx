@@ -126,7 +126,7 @@ function useGitHubSession() {
 
 /** A packed skill-bundle link, for the skill state named by `key`. */
 type Bundle =
-    | { key: string; url: string; field: string; rawBytes: number; packedBytes: number; files: number; left: { path: string; why: "binary" | "path" }[] }
+    | { key: string; url: string; field: string; rawBytes: number; packedBytes: number; files: number; left: { path: string; why: "path" }[] }
     | { key: string; error: true };
 
 const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
@@ -676,18 +676,24 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
     const packed = bundle && bundle.key === bundleKey && !("error" in bundle) ? bundle : null;
     const packing = needBundle && bundle?.key !== bundleKey;
     const useBundle = !!packed && packed.url.length <= URL_MAX;
-    const pasteFlow = tooLong && !useBundle;
+    // A bundle too long for a link still fits an issue up to API_BUNDLE_MAX: then it's
+    // pasted (or sent signed in) instead, so files besides SKILL.md aren't dropped.
+    const pasteBundle = !!packed && packed.field.length <= API_BUNDLE_MAX;
+    const pasteFlow = !useBundle && (tooLong || (localExtra > 0 && pasteBundle));
     const href = asImport ? url : useBundle ? packed.url : pasteFlow ? newIssueBlankUrl(d.name) : url;
-    // Too long for a link: the button still works. It copies the SKILL.md and opens the
+    // Too long for a link: the button still works. It copies the skill and opens the
     // blank [New] form to paste it into (the copy runs inside the click, so it's allowed).
-    // Remembers which SKILL.md it was, so an edit after copying clears the message.
+    // What's copied is the packed bundle when it fits an issue, so every file goes along
+    // (the bot unpacks a bundle pasted into the SKILL.md field); otherwise just SKILL.md.
+    // Remembers what was copied, so an edit after copying clears the message.
+    const pasteText = pasteBundle ? packed.field : sendMd;
     const [copied, setCopied] = useState<{ md: string; ok: boolean } | null>(null);
-    const copy = copied?.md === sendMd ? (copied.ok ? "copied" : "failed") : "idle";
+    const copy = copied?.md === pasteText ? (copied.ok ? "copied" : "failed") : "idle";
     const copyAndOpen = () => {
-        if (!navigator.clipboard) return setCopied({ md: sendMd, ok: false });
-        navigator.clipboard.writeText(sendMd).then(
-            () => setCopied({ md: sendMd, ok: true }),
-            () => setCopied({ md: sendMd, ok: false })
+        if (!navigator.clipboard) return setCopied({ md: pasteText, ok: false });
+        navigator.clipboard.writeText(pasteText).then(
+            () => setCopied({ md: pasteText, ok: true }),
+            () => setCopied({ md: pasteText, ok: false })
         );
     };
     const submit = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -697,11 +703,7 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
             return;
         }
         if (!pasteFlow) return;
-        if (!navigator.clipboard) return setCopied({ md: sendMd, ok: false });
-        navigator.clipboard.writeText(sendMd).then(
-            () => setCopied({ md: sendMd, ok: true }),
-            () => setCopied({ md: sendMd, ok: false })
-        );
+        copyAndOpen();
     };
 
     // Too big even packed for a link: sign in with GitHub and the site opens the issue as
@@ -1049,27 +1051,27 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                                     <a href={newIssueBlankUrl(d.name)} onClick={copyAndOpen} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">
                                         copy &amp; open the form ↗
                                     </a>
-                                    {copy === "copied" && <span className="text-primary"> SKILL.md copied: paste it over the line in the form&apos;s SKILL.md field.</span>}
+                                    {copy === "copied" && <span className="text-primary"> {pasteBundle ? `The skill (${packed.files} file${packed.files === 1 ? "" : "s"}, packed) is` : "SKILL.md"} copied: paste it over the line in the form&apos;s SKILL.md field.</span>}
                                 </>
                             )
                         ) : pasteFlow ? (
                             <>
                                 {copy === "copied" ? (
                                     <span className="text-primary">
-                                        SKILL.md copied. It&apos;s too long to pre-fill, so on GitHub select the line in the <span className="font-mono">SKILL.md</span> field and paste over it (Ctrl+V / Cmd+V).
+                                        {pasteBundle ? `The whole skill (${packed.files} file${packed.files === 1 ? "" : "s"}) is copied as a packed bundle.` : "SKILL.md copied."} It&apos;s too long to pre-fill, so on GitHub select the line in the <span className="font-mono">SKILL.md</span> field and paste over it (Ctrl+V / Cmd+V).{pasteBundle && " Leave the block as it is: the bot unpacks it."}
                                     </span>
                                 ) : copy === "failed" ? (
                                     <span className="text-red-400">Couldn&apos;t copy it. Use the copy button on the preview, then paste it into the form.</span>
                                 ) : (
                                     <>
-                                        This skill is too long for GitHub to pre-fill from a link{packed ? `, even compressed (${kb(packed.packedBytes)})` : ""}. The button copies the SKILL.md and opens the <code className="font-mono">[New]: {d.name || "my-skill"}</code> form; paste it into its <span className="font-mono">SKILL.md</span> field.
+                                        This skill is too long for GitHub to pre-fill from a link{packed ? `, even compressed (${kb(packed.packedBytes)})` : ""}. The button copies {pasteBundle ? `the whole skill (${packed.files} file${packed.files === 1 ? "" : "s"}, packed)` : "the SKILL.md"} and opens the <code className="font-mono">[New]: {d.name || "my-skill"}</code> form; paste it into its <span className="font-mono">SKILL.md</span> field.
                                     </>
                                 )}
-                                {local && localExtra > 0 && <> Then drag the folder&apos;s .zip into the issue for the other {localExtra} file{localExtra === 1 ? "" : "s"}, or push the folder to a public repo and import it so the bot copies everything.</>}
+                                {local && localExtra > 0 && !pasteBundle && <> Only the SKILL.md fits in an issue: to send the other {localExtra} file{localExtra === 1 ? "" : "s"} too, push the folder to a public repo and import it, so the bot copies everything.</>}
                             </>
                         ) : local && localExtra > 0 ? (
                             <>
-                                Opens a <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue with the SKILL.md filled in. The other {localExtra} file{localExtra === 1 ? "" : "s"} {packed ? `don't fit in the link, even compressed (${kb(packed.packedBytes)})` : "couldn't be packed"}: download the folder as a .zip and drag it into the issue, or push the folder to a public repo and import it so the bot copies everything.
+                                Opens a <code className="font-mono">[New]: {d.name || "my-skill"}</code> issue with the SKILL.md filled in. The other {localExtra} file{localExtra === 1 ? "" : "s"} {packed ? `don't fit in an issue, even compressed (${kb(packed.packedBytes)})` : "couldn't be packed"}: push the folder to a public repo and import it, so the bot copies everything.
                             </>
                         ) : asImport ? (
                             <>
@@ -1087,10 +1089,10 @@ function Editor({ initial, persist, taken }: { initial: SkillDraft; persist: boo
                             {packed.left.map((f, i) => (
                                 <span key={f.path}>
                                     {i > 0 && ", "}
-                                    <code className="font-mono">{f.path}</code> ({f.why === "binary" ? "binary" : "rename it: letters, digits, . _ - only"})
+                                    <code className="font-mono">{f.path}</code> (rename it: letters, digits, . _ - only)
                                 </span>
                             ))}
-                            . Push the folder to a public repo and import it to keep binaries.
+                            . Rename them and pick the folder again, or push it to a public repo and import it.
                         </p>
                     )}
 

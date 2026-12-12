@@ -164,22 +164,37 @@ export function newIssueBlankUrl(name: string): string {
  * First line of a skill-bundle: the whole skill folder gzipped into the [New] form's
  * SKILL.md field, for a skill too long for a prefilled link or with more files than
  * SKILL.md. Keep it in step with `unbundle` in pphatdev/skills' scripts/submissions/bot.mjs
- * (header, JSON shape, text files only, its LIMITS).
+ * (header, JSON shape, its LIMITS). A text file travels as `text`, any other as `base64`.
  */
 export const BUNDLE_HEADER = "skill-bundle/1 gzip+base64";
 
 /** Most bundle characters /api/github/issue takes: an issue body holds 65,536 (BUNDLE_MAX in functions/_shared/github.ts). */
 export const API_BUNDLE_MAX = 64_000;
 
-export type BundleFile = { path: string; text: string };
+export type BundleFile = { path: string; text: string } | { path: string; base64: string };
+
+/** Standard base64 of some bytes (a binary file in a bundle). */
+function toBase64(bytes: Uint8Array): string {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+}
+
+/** The bytes as text when they're valid UTF-8 with no NUL (the bot's isText), else null. */
+function asText(bytes: Uint8Array): string | null {
+    if (bytes.includes(0)) return null;
+    try {
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+        return null;
+    }
+}
 
 /** gzip(JSON) as base64url, which needs no escaping in a URL. */
 async function gzipBase64Url(text: string): Promise<string> {
     const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** A [New] link carrying the skill as a bundle, plus how big it got. */
@@ -200,13 +215,13 @@ export async function newIssueBundleUrl(name: string, files: BundleFile[]): Prom
 const SAFE_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 
 /**
- * The files of a local skill for a bundle, SKILL.md being the form's version. A file is
- * left out, and named in `left`, when it's binary (has a NUL byte; bundles carry text)
- * or its path has characters the bot refuses.
+ * The files of a local skill for a bundle, SKILL.md being the form's version. Binary
+ * files (images and the like) go in as base64. A file is left out, and named in `left`,
+ * only when its path has characters the bot refuses.
  */
-export async function localBundleFiles(scan: LocalScan, found: FoundSkill, md: string): Promise<{ files: BundleFile[]; left: { path: string; why: "binary" | "path" }[] }> {
+export async function localBundleFiles(scan: LocalScan, found: FoundSkill, md: string): Promise<{ files: BundleFile[]; left: { path: string; why: "path" }[] }> {
     const files: BundleFile[] = [{ path: "SKILL.md", text: md }];
-    const left: { path: string; why: "binary" | "path" }[] = [];
+    const left: { path: string; why: "path" }[] = [];
     for (const rel of found.paths) {
         if (rel === "SKILL.md") continue;
         if (!SAFE_PATH.test(rel)) {
@@ -214,8 +229,8 @@ export async function localBundleFiles(scan: LocalScan, found: FoundSkill, md: s
             continue;
         }
         const bytes = new Uint8Array(await scan.files.get(found.dir ? `${found.dir}/${rel}` : rel)!.arrayBuffer());
-        if (bytes.includes(0)) left.push({ path: rel, why: "binary" });
-        else files.push({ path: rel, text: new TextDecoder().decode(bytes) });
+        const text = asText(bytes);
+        files.push(text === null ? { path: rel, base64: toBase64(bytes) } : { path: rel, text });
     }
     return { files, left };
 }
