@@ -38,6 +38,7 @@ import {
     type BulkRow,
     type FoundSkill,
     type LocalScan,
+    type LocalSource,
     type ScanResult,
     type SkillDraft,
 } from "@/lib/skill-draft";
@@ -324,10 +325,20 @@ function ImportPanel({
     const readZip = async (file: File) => scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" });
 
     /** A lone SKILL.md (or any .md): its folder is named after its frontmatter name or the file. */
-    const readMd = async (file: File) => {
+    const readMd = async (file: File, source?: LocalSource) => {
         const stem = file.name.replace(/\.(md|markdown)$/i, "");
         const root = parseFrontmatter(await file.text()).name || (/^SKILL$/i.test(stem) ? "skill" : stem);
-        return scanLocalEntries(root, [["SKILL.md", file]]);
+        return scanLocalEntries(root, [["SKILL.md", file]], source);
+    };
+
+    // Pasted SKILL.md text (several lines, opening with frontmatter or a heading) loads
+    // into the form; the one-line input would otherwise squash it. A link still pastes as text.
+    const onPaste = (e: React.ClipboardEvent) => {
+        const text = e.clipboardData.getData("text/plain");
+        if (!/\n/.test(text.trim()) || !/^\s*(---\r?\n|#\s)/.test(text)) return;
+        e.preventDefault();
+        const file = new File([text], "SKILL.md", { type: "text/markdown" });
+        load(() => readMd(file, { kind: "paste", label: "pasted" }), "Couldn't read the pasted SKILL.md.");
     };
     const isMd = (file: File) => /\.(md|markdown)$/i.test(file.name) || file.type === "text/markdown";
 
@@ -415,7 +426,7 @@ function ImportPanel({
     };
 
     return (
-        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono" {...dragProps}>
+        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono" onPaste={onPaste} {...dragProps}>
             <Brackets size={10} inset={-1} />
             {dragging && (
                 <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-primary bg-background/85 backdrop-blur-sm">
@@ -428,7 +439,7 @@ function ImportPanel({
                 <input
                     value={input}
                     onChange={e => setInput(e.target.value)}
-                    placeholder="owner/repo, a GitHub link, or a URL to a SKILL.md or .zip"
+                    placeholder="owner/repo, a link to a SKILL.md or .zip, or paste SKILL.md text"
                     aria-label="Repository or link"
                     spellCheck={false}
                     autoComplete="off"
@@ -493,7 +504,7 @@ function ImportPanel({
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or drop a folder, a <span className="font-mono">.zip</span> or a <span className="font-mono">SKILL.md</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span> / <span className="font-mono">skill.md</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
+                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), paste the text of a <code className="font-mono">SKILL.md</code>, or drop a folder, a <span className="font-mono">.zip</span> or a <span className="font-mono">SKILL.md</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span> / <span className="font-mono">skill.md</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
                 </p>
             )}
             {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
