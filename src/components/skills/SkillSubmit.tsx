@@ -297,26 +297,39 @@ function ImportPanel({
     const [bulk, setBulk] = useState(false);
     const folderInput = useRef<HTMLInputElement>(null);
     const zipInput = useRef<HTMLInputElement>(null);
+    const mdInput = useRef<HTMLInputElement>(null);
     const [notice, setNotice] = useState(false);
     const [dragging, setDragging] = useState(false);
 
     const showLocal = (scan: LocalScan) =>
         setState(scan.skills.length ? { status: "local", scan } : { status: "error", error: `No SKILL.md found in ${scan.root || (scan.source.kind === "zip" ? "that .zip" : "that folder")}.` });
 
-    /** Read something from the device: null from `work` means the person cancelled. */
+    /**
+     * Read something from the device: null from `work` means the person cancelled. A lone
+     * SKILL.md (nothing else to choose from) goes straight into the form.
+     */
     const load = async (work: () => Promise<LocalScan | null>, fallback: string) => {
         setState({ status: "loading" });
         setBulk(false);
         try {
             const scan = await work();
-            if (scan) showLocal(scan);
-            else setState({ status: "idle" });
+            if (!scan) return setState({ status: "idle" });
+            showLocal(scan);
+            if (scan.files.size === 1 && scan.skills.length === 1) onImportLocal(scan.skills[0], scan);
         } catch (err) {
             setState({ status: "error", error: err instanceof Error && err.message ? err.message : fallback });
         }
     };
 
     const readZip = async (file: File) => scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" });
+
+    /** A lone SKILL.md (or any .md): its folder is named after its frontmatter name or the file. */
+    const readMd = async (file: File) => {
+        const stem = file.name.replace(/\.(md|markdown)$/i, "");
+        const root = parseFrontmatter(await file.text()).name || (/^SKILL$/i.test(stem) ? "skill" : stem);
+        return scanLocalEntries(root, [["SKILL.md", file]]);
+    };
+    const isMd = (file: File) => /\.(md|markdown)$/i.test(file.name) || file.type === "text/markdown";
 
     // showDirectoryPicker asks to "view" files; the input's prompt says "upload", so that
     // one gets the FolderNotice first.
@@ -342,6 +355,14 @@ function ImportPanel({
         if (file) load(() => readZip(file), "Couldn't read that .zip.");
     };
 
+    const pickMd = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        if (!isMd(file)) return setState({ status: "error", error: "Pick a SKILL.md (a Markdown file)." });
+        load(() => readMd(file), "Couldn't read that SKILL.md.");
+    };
+
     // A dropped folder is read with no browser prompt at all.
     const onDrop = (e: React.DragEvent) => {
         e.preventDefault();
@@ -354,13 +375,9 @@ function ImportPanel({
             if (got.kind === "folder") return scanLocalEntries(got.root, got.files);
             const { file } = got;
             if (/\.zip$/i.test(file.name) || file.type.includes("zip")) return readZip(file);
-            if (/\.(md|markdown)$/i.test(file.name)) {
-                const stem = file.name.replace(/\.(md|markdown)$/i, "");
-                const root = parseFrontmatter(await file.text()).name || (/^SKILL$/i.test(stem) ? "skill" : stem);
-                return scanLocalEntries(root, [["SKILL.md", file]]);
-            }
+            if (isMd(file)) return readMd(file);
             throw new Error("Drop a skill folder, a .zip or a SKILL.md.");
-        }, "Couldn't read what was dropped. Try the folder or zip button.");
+        }, "Couldn't read what was dropped. Try the folder, zip or skill.md button.");
     };
     const dragProps = {
         onDragOver: (e: React.DragEvent) => {
@@ -442,6 +459,16 @@ function ImportPanel({
                 >
                     zip
                 </button>
+                <button
+                    type="button"
+                    onClick={() => mdInput.current?.click()}
+                    disabled={state.status === "loading"}
+                    title="Pick a SKILL.md from this device and load it into the form"
+                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                    skill.md
+                </button>
+                <input ref={mdInput} type="file" accept=".md,.markdown,text/markdown" hidden onChange={pickMd} aria-label="SKILL.md on this device" />
                 <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={pickZip} aria-label="Skill .zip on this device" />
                 <input
                     ref={el => {
@@ -466,7 +493,7 @@ function ImportPanel({
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or drop a folder or <span className="font-mono">.zip</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
+                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or drop a folder, a <span className="font-mono">.zip</span> or a <span className="font-mono">SKILL.md</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span> / <span className="font-mono">skill.md</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
                 </p>
             )}
             {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
