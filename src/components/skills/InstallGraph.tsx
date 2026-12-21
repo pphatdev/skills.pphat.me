@@ -189,7 +189,7 @@ export default function InstallGraph({
     onPick,
     onHover,
 }: {
-    /** How the CLI is called, e.g. "npx pphat". */
+    /** How the CLI is called, e.g. "pphat". */
     command: string;
     repo: string;
     total: number;

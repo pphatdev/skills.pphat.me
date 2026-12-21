@@ -3,6 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { CopyButton } from "@/components/CopyCommand";
+import { CLI } from "@/lib/install";
 
 export type DirectoryEntry = {
     id: string;
@@ -24,7 +25,7 @@ const COLS = "grid grid-cols-[3rem_minmax(0,1fr)_auto] md:grid-cols-[3rem_minmax
 /** GitHub avatar (served by GitHub; inlined so this client file doesn't pull in lib/authors). */
 const avatar = (owner: string) => `https://avatars.githubusercontent.com/${owner}?size=64`;
 
-const command = (e: DirectoryEntry) => `npx pphat add skill ${e.source} --skill ${e.skillId}`;
+const command = (e: DirectoryEntry) => `${CLI.npm} add skill ${e.source} --skill ${e.skillId}`;
 
 /** Ranked, filterable index of the skills.sh directory, shown 50 rows at a time. */
 export default function SkillDirectory({ entries }: { entries: DirectoryEntry[] }) {
