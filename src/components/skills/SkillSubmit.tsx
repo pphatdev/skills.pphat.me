@@ -434,51 +434,55 @@ function ImportPanel({
                     <span className="text-[11px] text-muted-foreground">a skill folder, a .zip or a SKILL.md · read in this tab, nothing uploaded</span>
                 </div>
             )}
-            <form onSubmit={run} className="flex items-center gap-3 h-12 pl-4 pr-1.5 border-b border-border text-sm">
-                <span className="shrink-0 text-muted-foreground select-none">$ import</span>
-                <input
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    placeholder="owner/repo, a link to a SKILL.md or .zip, or paste SKILL.md text"
-                    aria-label="Repository or link"
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/50"
-                />
-                <button
-                    type="submit"
-                    disabled={!input.trim() || state.status === "loading"}
-                    className="h-9 px-4 bg-foreground text-background text-[11px] uppercase tracking-widest font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    {state.status === "loading" ? "scanning…" : "scan"}
-                </button>
-                <button
-                    type="button"
-                    onClick={chooseFolder}
-                    disabled={state.status === "loading"}
-                    title="Pick a skill folder from this device"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    folder
-                </button>
-                <button
-                    type="button"
-                    onClick={() => zipInput.current?.click()}
-                    disabled={state.status === "loading"}
-                    title="Pick a .zip of a skill folder (or a repo) from this device"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    zip
-                </button>
-                <button
-                    type="button"
-                    onClick={() => mdInput.current?.click()}
-                    disabled={state.status === "loading"}
-                    title="Pick a SKILL.md from this device and load it into the form"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    skill.md
-                </button>
+            <form onSubmit={run} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5 pl-4 pr-1.5 border-b border-border text-sm">
+                <div className="flex flex-1 basis-56 min-w-0 items-center gap-3 h-9">
+                    <span className="shrink-0 text-muted-foreground select-none">$ import</span>
+                    <input
+                        value={input}
+                        onChange={e => setInput(e.target.value)}
+                        placeholder="owner/repo, a link to a SKILL.md or .zip, or paste SKILL.md text"
+                        aria-label="Repository or link"
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/50"
+                    />
+                </div>
+                <div className="flex flex-wrap justify-end items-center gap-3 ml-auto">
+                    <button
+                        type="submit"
+                        disabled={!input.trim() || state.status === "loading"}
+                        className="h-9 px-4 bg-foreground text-background text-[11px] uppercase tracking-widest font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        {state.status === "loading" ? "scanning…" : "scan"}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={chooseFolder}
+                        disabled={state.status === "loading"}
+                        title="Pick a skill folder from this device"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        folder
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => zipInput.current?.click()}
+                        disabled={state.status === "loading"}
+                        title="Pick a .zip of a skill folder (or a repo) from this device"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        zip
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => mdInput.current?.click()}
+                        disabled={state.status === "loading"}
+                        title="Pick a SKILL.md from this device and load it into the form"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        skill.md
+                    </button>
+                </div>
                 <input ref={mdInput} type="file" accept=".md,.markdown,text/markdown" hidden onChange={pickMd} aria-label="SKILL.md on this device" />
                 <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={pickZip} aria-label="Skill .zip on this device" />
                 <input
