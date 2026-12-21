@@ -381,7 +381,7 @@ export async function scanRepo(ref: RepoRef): Promise<ScanResult> {
 /* ---------- import from a folder on the device ---------- */
 
 /** Where a local scan came from: a folder on the device, a .zip, or a link. */
-export type LocalSource = { kind: "folder" | "zip" | "url"; /** shown next to the root, e.g. "on this device" */ label: string };
+export type LocalSource = { kind: "folder" | "zip" | "url" | "paste"; /** shown next to the root, e.g. "on this device" */ label: string };
 
 /** Files read in the browser (a folder, a .zip, a link): its name, the skills in it, and every file by path. */
 export type LocalScan = { root: string; source: LocalSource; skills: FoundSkill[]; files: Map<string, File> };
@@ -426,13 +426,13 @@ export async function scanLocalFolder(picked: File[]): Promise<LocalScan> {
  * The skills among files read from a folder some other way (dropped, or picked with
  * showDirectoryPicker), each keyed by its path relative to the folder `root`.
  */
-export async function scanLocalEntries(root: string, entries: Iterable<[string, File]>): Promise<LocalScan> {
+export async function scanLocalEntries(root: string, entries: Iterable<[string, File]>, source: LocalSource = { kind: "folder", label: "on this device" }): Promise<LocalScan> {
     const files = new Map<string, File>();
     for (const [rel, f] of entries) {
         if (skippedPath(rel) || f.size > LOCAL_FILE_MAX) continue;
         files.set(rel, f);
     }
-    return scanFiles(root, { kind: "folder", label: "on this device" }, files);
+    return scanFiles(root, source, files);
 }
 
 /** Folders never walked when reading a folder: `skippedPath` would drop their files anyway. */

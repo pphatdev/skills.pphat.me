@@ -38,6 +38,7 @@ import {
     type BulkRow,
     type FoundSkill,
     type LocalScan,
+    type LocalSource,
     type ScanResult,
     type SkillDraft,
 } from "@/lib/skill-draft";
@@ -324,10 +325,20 @@ function ImportPanel({
     const readZip = async (file: File) => scanZip(new Uint8Array(await file.arrayBuffer()), file.name, { kind: "zip", label: "from .zip" });
 
     /** A lone SKILL.md (or any .md): its folder is named after its frontmatter name or the file. */
-    const readMd = async (file: File) => {
+    const readMd = async (file: File, source?: LocalSource) => {
         const stem = file.name.replace(/\.(md|markdown)$/i, "");
         const root = parseFrontmatter(await file.text()).name || (/^SKILL$/i.test(stem) ? "skill" : stem);
-        return scanLocalEntries(root, [["SKILL.md", file]]);
+        return scanLocalEntries(root, [["SKILL.md", file]], source);
+    };
+
+    // Pasted SKILL.md text (several lines, opening with frontmatter or a heading) loads
+    // into the form; the one-line input would otherwise squash it. A link still pastes as text.
+    const onPaste = (e: React.ClipboardEvent) => {
+        const text = e.clipboardData.getData("text/plain");
+        if (!/\n/.test(text.trim()) || !/^\s*(---\r?\n|#\s)/.test(text)) return;
+        e.preventDefault();
+        const file = new File([text], "SKILL.md", { type: "text/markdown" });
+        load(() => readMd(file, { kind: "paste", label: "pasted" }), "Couldn't read the pasted SKILL.md.");
     };
     const isMd = (file: File) => /\.(md|markdown)$/i.test(file.name) || file.type === "text/markdown";
 
@@ -415,7 +426,7 @@ function ImportPanel({
     };
 
     return (
-        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono" {...dragProps}>
+        <section aria-label="Import from your repo" className="relative border border-border bg-card/40 font-mono" onPaste={onPaste} {...dragProps}>
             <Brackets size={10} inset={-1} />
             {dragging && (
                 <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-primary bg-background/85 backdrop-blur-sm">
@@ -423,51 +434,55 @@ function ImportPanel({
                     <span className="text-[11px] text-muted-foreground">a skill folder, a .zip or a SKILL.md · read in this tab, nothing uploaded</span>
                 </div>
             )}
-            <form onSubmit={run} className="flex items-center gap-3 h-12 pl-4 pr-1.5 border-b border-border text-sm">
-                <span className="shrink-0 text-muted-foreground select-none">$ import</span>
-                <input
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    placeholder="owner/repo, a GitHub link, or a URL to a SKILL.md or .zip"
-                    aria-label="Repository or link"
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/50"
-                />
-                <button
-                    type="submit"
-                    disabled={!input.trim() || state.status === "loading"}
-                    className="h-9 px-4 bg-foreground text-background text-[11px] uppercase tracking-widest font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    {state.status === "loading" ? "scanning…" : "scan"}
-                </button>
-                <button
-                    type="button"
-                    onClick={chooseFolder}
-                    disabled={state.status === "loading"}
-                    title="Pick a skill folder from this device"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    folder
-                </button>
-                <button
-                    type="button"
-                    onClick={() => zipInput.current?.click()}
-                    disabled={state.status === "loading"}
-                    title="Pick a .zip of a skill folder (or a repo) from this device"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    zip
-                </button>
-                <button
-                    type="button"
-                    onClick={() => mdInput.current?.click()}
-                    disabled={state.status === "loading"}
-                    title="Pick a SKILL.md from this device and load it into the form"
-                    className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                    skill.md
-                </button>
+            <form onSubmit={run} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5 pl-4 pr-1.5 border-b border-border text-sm">
+                <div className="flex flex-1 basis-56 min-w-0 items-center gap-3 h-9">
+                    <span className="shrink-0 text-muted-foreground select-none">$ import</span>
+                    <input
+                        value={input}
+                        onChange={e => setInput(e.target.value)}
+                        placeholder="owner/repo, a link to a SKILL.md or .zip, or paste SKILL.md text"
+                        aria-label="Repository or link"
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="flex-1 min-w-0 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/50"
+                    />
+                </div>
+                <div className="flex flex-wrap justify-end items-center gap-3 ml-auto">
+                    <button
+                        type="submit"
+                        disabled={!input.trim() || state.status === "loading"}
+                        className="h-9 px-4 bg-foreground text-background text-[11px] uppercase tracking-widest font-bold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        {state.status === "loading" ? "scanning…" : "scan"}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={chooseFolder}
+                        disabled={state.status === "loading"}
+                        title="Pick a skill folder from this device"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        folder
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => zipInput.current?.click()}
+                        disabled={state.status === "loading"}
+                        title="Pick a .zip of a skill folder (or a repo) from this device"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        zip
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => mdInput.current?.click()}
+                        disabled={state.status === "loading"}
+                        title="Pick a SKILL.md from this device and load it into the form"
+                        className="h-9 px-3 border border-border text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground hover:bg-muted/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        skill.md
+                    </button>
+                </div>
                 <input ref={mdInput} type="file" accept=".md,.markdown,text/markdown" hidden onChange={pickMd} aria-label="SKILL.md on this device" />
                 <input ref={zipInput} type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden onChange={pickZip} aria-label="Skill .zip on this device" />
                 <input
@@ -493,7 +508,7 @@ function ImportPanel({
 
             {state.status === "idle" && (
                 <p className="px-4 py-3 text-xs text-muted-foreground leading-relaxed font-sans">
-                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), or drop a folder, a <span className="font-mono">.zip</span> or a <span className="font-mono">SKILL.md</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span> / <span className="font-mono">skill.md</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
+                    Already wrote a skill? Point at your public repo, paste a link to a <code className="font-mono">SKILL.md</code> or a <code className="font-mono">.zip</code> (GitHub, GitLab or any site), paste the text of a <code className="font-mono">SKILL.md</code>, or drop a folder, a <span className="font-mono">.zip</span> or a <span className="font-mono">SKILL.md</span> here (or use <span className="font-mono">folder</span> / <span className="font-mono">zip</span> / <span className="font-mono">skill.md</span>), then choose a skill to load into the form below. Local files are read in your browser and never uploaded.
                 </p>
             )}
             {state.status === "loading" && <p className="px-4 py-3 text-[11px] text-muted-foreground animate-pulse">reading the files…</p>}
